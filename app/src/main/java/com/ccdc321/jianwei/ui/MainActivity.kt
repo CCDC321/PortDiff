@@ -2,9 +2,9 @@ package com.ccdc321.jianwei.ui
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -44,15 +44,26 @@ private enum class Tab(val title: String, val icon: ImageVector) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun JianweiTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        dynamicLightColorScheme(context)
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF2E4BD8),
-            secondary = Color(0xFF5B7BFF)
-        )
-    }
+    // 固定活力橙品牌色，不跟随系统动态取色，避免桌面图标与应用内风格割裂。
+    val colors = lightColorScheme(
+        primary = Color(0xFFE8590C),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFFFE1CF),
+        onPrimaryContainer = Color(0xFF5C1F00),
+        secondary = Color(0xFFFF8A2A),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFFFE9D8),
+        onSecondaryContainer = Color(0xFF512300),
+        tertiary = Color(0xFFFFB15C),
+        background = Color(0xFFFFFAF6),
+        onBackground = Color(0xFF241914),
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF241914),
+        surfaceVariant = Color(0xFFF7EDE6),
+        onSurfaceVariant = Color(0xFF6F5B50),
+        outline = Color(0xFFD9C6BA),
+        error = Color(0xFFD83A3A)
+    )
     MaterialTheme(colorScheme = colors, content = content)
 }
 
@@ -73,9 +84,35 @@ fun shareFile(context: Context, file: File, mime: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JianweiApp(vm: MainViewModel = viewModel()) {
+    val context = LocalContext.current
     val state by vm.state.collectAsState()
     var tab by remember { mutableStateOf(Tab.Snapshots) }
+    val tabBackStack = remember { mutableStateListOf<Tab>() }
+    var exportTarget by remember { mutableStateOf<String?>(null) }
     val snackbarHost = remember { SnackbarHostState() }
+
+    fun openTab(target: Tab, autoEnsureDiff: Boolean = true) {
+        if (target == tab) return
+        tabBackStack.add(tab)
+        tab = target
+        if (target == Tab.Diff && autoEnsureDiff) vm.ensureDiff()
+    }
+
+    BackHandler(enabled = state.detail != null || tab != Tab.Snapshots) {
+        when {
+            state.detail != null -> vm.closeDetail()
+            tabBackStack.isNotEmpty() -> tab = tabBackStack.removeAt(tabBackStack.lastIndex)
+            else -> tab = Tab.Snapshots
+        }
+    }
+
+    LaunchedEffect(state.shareFile) {
+        val f = state.shareFile
+        if (f != null) {
+            shareFile(context = context, file = f, mime = "application/json")
+            vm.consumeShareFile()
+        }
+    }
 
     LaunchedEffect(state.message) {
         val msg = state.message
@@ -85,9 +122,12 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
         }
     }
 
-    // 保存后自动对比完成时，直接跳到对比页。
+    // 保存后自动对比完成时，直接跳到对比页，并保留快照页返回栈。
     LaunchedEffect(state.diff) {
-        if (state.diff != null) tab = Tab.Diff
+        if (state.diff != null && tab != Tab.Diff) {
+            tabBackStack.add(tab)
+            tab = Tab.Diff
+        }
     }
 
     Scaffold(
@@ -102,7 +142,7 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
                             selected = tab == t,
-                            onClick = { tab = t },
+                            onClick = { openTab(t) },
                             icon = { Icon(t.icon, contentDescription = t.title) },
                             label = { Text(t.title) }
                         )
@@ -122,38 +162,78 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
                 SnapshotDetailScreen(
                     snapshot = detail,
                     onBack = vm::closeDetail,
-                    onExport = vm::exportSnapshot,
-                    onDelete = vm::deleteSnapshot
+                    onExport = { exportTarget = it },
+                    onDelete = vm::deleteSnapshot,
+                    probingPackage = state.probingPackage,
+                    pathSizes = state.pathSizes,
+                    onProbePaths = vm::probeAppPaths
                 )
             } else when (tab) {
                 Tab.Snapshots -> SnapshotsScreen(
                     state = state,
                     onCreate = vm::createSnapshot,
                     onDelete = vm::deleteSnapshot,
-                    onSelectOld = vm::selectOld,
-                    onSelectNew = vm::selectNew,
-                    onExport = vm::exportSnapshot,
+                    onExport = { exportTarget = it },
                     onOpenDetail = vm::openDetail,
-                    onCompareLatest = vm::compareLatest,
-                    onGoCompare = { tab = Tab.Diff }
+                    onCompareCurrent = { id ->
+                        vm.compareWithCurrent(id)
+                        openTab(Tab.Diff, autoEnsureDiff = false)
+                    },
+                    onImportUri = vm::importSnapshotUri,
+                    onScanDownloads = vm::scanDownloadFolder,
+                    onQrImport = vm::beginQrImport
                 )
                 Tab.Diff -> DiffScreen(
                     state = state,
-                    onRunDiff = vm::runDiff,
+                    onRunDiff = { vm.runDiff() },
                     onSwap = vm::swapSelection,
                     onExport = vm::exportCurrentDiff,
                     onShare = { f, mime -> shareFile(vm.getApplication(), f, mime) },
-                    onCompareLatest = vm::compareLatest
+                    onCompareLatest = vm::compareLatest,
+                    onCompareCurrent = { id -> vm.compareWithCurrent(id) },
+                    onSelectOld = vm::selectOld,
+                    onSelectNew = vm::selectNew,
+                    onSelectBaseline = vm::selectCurrentBaseline,
+                    onClear = vm::clearDiff
                 )
                 Tab.System -> SystemScreen(
                     device = state.device,
                     rootMode = state.rootMode,
                     rootGranted = state.rootAvailable,
+                    rootChecking = state.rootChecking,
+                    rootMessage = state.rootMessage,
                     onRootModeChange = vm::setRootMode,
-                    onRefresh = vm::refreshDevice
+                    onRefresh = vm::refreshDevice,
+                    onRecheckRoot = { vm.probeRoot(showMessage = true) }
                 )
             }
         }
+    }
+
+    exportTarget?.let { id ->
+        ExportOptionsDialog(
+            title = "快照 $id",
+            onDismiss = { exportTarget = null },
+            onDownload = { vm.saveSnapshotToDownloads(id) },
+            onShare = { vm.shareSnapshot(id) },
+            onQr = { vm.showSnapshotQr(id) }
+        )
+    }
+
+    state.qrExportChunks?.let { chunks ->
+        QrExportDialog(
+            title = state.qrExportTitle,
+            chunks = chunks,
+            onDismiss = vm::dismissQrExport
+        )
+    }
+
+    if (state.qrImportActive) {
+        QrImportDialog(
+            hint = state.qrImportHint,
+            onScanned = vm::onQrScanned,
+            onCancel = vm::cancelQrImport
+        )
     }
 }
 
@@ -177,8 +257,11 @@ fun SystemScreen(
     device: DeviceInfo?,
     rootMode: Boolean,
     rootGranted: Boolean,
+    rootChecking: Boolean,
+    rootMessage: String?,
     onRootModeChange: (Boolean) -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onRecheckRoot: () -> Unit
 ) {
     Column(
         Modifier
@@ -191,26 +274,41 @@ fun SystemScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("进阶 Root 模式", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
-                    Switch(checked = rootMode, onCheckedChange = onRootModeChange)
+                    if (rootChecking) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Switch(
+                        checked = rootMode || rootChecking,
+                        enabled = !rootChecking,
+                        onCheckedChange = onRootModeChange
+                    )
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     when {
-                        rootGranted -> "已开启并获得 su 授权：可采集分区块设备、受限 build.prop 与文件上下文。"
-                        rootMode -> "已开启，但尚未获得 su 授权（请在 KernelSU / Magisk 中允许本应用）；当前按普通权限采集。"
+                        rootChecking -> "正在执行 su id 验证；只有确认真正获得 uid=0，开关才会保持打开。"
+                        rootGranted -> "已确认获得 su 授权：可采集分区块设备、受限 build.prop、应用体积/路径与文件上下文。"
+                        rootMessage != null -> rootMessage
                         else -> "默认关闭。关闭时不调用 su、不弹授权，仍可采集系统版本、基带、内核、分区指纹、属性、挂载容量与应用列表。"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (rootGranted) MaterialTheme.colorScheme.onSurfaceVariant
+                    else if (rootMessage != null && !rootGranted) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                AssistChip(
-                    onClick = onRefresh,
-                    label = { Text(if (rootGranted) "Root 已就绪" else "刷新系统信息") },
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = if (rootGranted) Color(0xFFE3F7EC) else Color(0xFFF0F1F5)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(
+                        onClick = onRecheckRoot,
+                        enabled = !rootChecking,
+                        label = { Text(if (rootGranted) "重新检测 Root" else "检测并请求 Root") },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = if (rootGranted) Color(0xFFFFE7D1) else Color(0xFFF0F1F5)
+                        )
                     )
-                )
+                    AssistChip(onClick = onRefresh, label = { Text("刷新系统信息") })
+                }
             }
         }
 

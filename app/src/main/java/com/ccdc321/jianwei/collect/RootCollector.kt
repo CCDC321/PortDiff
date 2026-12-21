@@ -132,7 +132,11 @@ object RootCollector {
             // 放行本应用该 appop（不同版本 op id 可能不同，失败直接忽略），
             // 同时用 root 的 pm 做不依赖 PackageManager 的兜底枚举。
             if (!selfPackage.isNullOrBlank()) {
+                // HyperOS/MIUI“获取应用列表”数字 op；不同版本可能不同，失败忽略。
                 sb.appendLine("appops set '$selfPackage' 10022 allow 2>/dev/null")
+                // StorageStatsManager 需要“使用情况访问权限”，对应 GET_USAGE_STATS。
+                sb.appendLine("appops set '$selfPackage' GET_USAGE_STATS allow 2>/dev/null")
+                sb.appendLine("appops set '$selfPackage' android:get_usage_stats allow 2>/dev/null")
             }
             sb.appendLine("echo '$M_PKGS'")
             sb.appendLine("pm list packages --show-versioncode 2>/dev/null")

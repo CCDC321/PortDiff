@@ -1,7 +1,9 @@
 package com.ccdc321.jianwei.diff
 
 import com.ccdc321.jianwei.model.ChangeKind
+import com.ccdc321.jianwei.model.ComponentNameChange
 import com.ccdc321.jianwei.model.DiffSummary
+import com.ccdc321.jianwei.model.PackageComponentDiff
 import com.ccdc321.jianwei.model.FieldChange
 import com.ccdc321.jianwei.model.FileChange
 import com.ccdc321.jianwei.model.PackageChange
@@ -217,26 +219,70 @@ object DiffEngine {
             val nv = n[pkg]
             when {
                 ov == null && nv != null -> PackageChange(
-                    pkg, ChangeKind.ADDED,
-                    newVersionName = nv.versionName, newVersionCode = nv.versionCode,
-                    newSystem = nv.isSystem
+                    packageName = pkg,
+                    kind = ChangeKind.ADDED,
+                    newVersionName = nv.versionName,
+                    newVersionCode = nv.versionCode,
+                    newSystem = nv.isSystem,
+                    displayLabel = nv.label
                 )
                 ov != null && nv == null -> PackageChange(
-                    pkg, ChangeKind.REMOVED,
-                    oldVersionName = ov.versionName, oldVersionCode = ov.versionCode,
-                    oldSystem = ov.isSystem
+                    packageName = pkg,
+                    kind = ChangeKind.REMOVED,
+                    oldVersionName = ov.versionName,
+                    oldVersionCode = ov.versionCode,
+                    oldSystem = ov.isSystem,
+                    displayLabel = ov.label
                 )
-                ov != null && nv != null &&
-                    (ov.versionCode != nv.versionCode || ov.versionName != nv.versionName) ->
-                    PackageChange(
-                        pkg, ChangeKind.MODIFIED,
-                        ov.versionName, nv.versionName,
-                        ov.versionCode, nv.versionCode,
-                        ov.isSystem, nv.isSystem
-                    )
+                ov != null && nv != null -> {
+                    val versionChanged = ov.versionCode != nv.versionCode ||
+                        ov.versionName != nv.versionName
+                    val components = diffComponents(ov.components, nv.components)
+                    if (versionChanged || components != null) {
+                        PackageChange(
+                            packageName = pkg,
+                            kind = ChangeKind.MODIFIED,
+                            oldVersionName = ov.versionName,
+                            newVersionName = nv.versionName,
+                            oldVersionCode = ov.versionCode,
+                            newVersionCode = nv.versionCode,
+                            oldSystem = ov.isSystem,
+                            newSystem = nv.isSystem,
+                            displayLabel = nv.label ?: ov.label,
+                            componentDiff = components
+                        )
+                    } else null
+                }
                 else -> null
             }
         }
+    }
+
+    private fun diffStringList(old: List<String>?, new: List<String>?): ComponentNameChange? {
+        if (old == null || new == null) return null
+        val oldSet = old.toSet()
+        val newSet = new.toSet()
+        val added = (newSet - oldSet).sorted()
+        val removed = (oldSet - newSet).sorted()
+        return if (added.isEmpty() && removed.isEmpty()) null
+        else ComponentNameChange(added = added, removed = removed)
+    }
+
+    private fun diffComponents(
+        old: com.ccdc321.jianwei.model.AppComponents?,
+        new: com.ccdc321.jianwei.model.AppComponents?
+    ): PackageComponentDiff? {
+        // 旧快照没有组件字段时不能把“未采集”当成删除。
+        if (old == null || new == null) return null
+        val diff = PackageComponentDiff(
+            activities = diffStringList(old.activities, new.activities),
+            services = diffStringList(old.services, new.services),
+            receivers = diffStringList(old.receivers, new.receivers),
+            providers = diffStringList(old.providers, new.providers),
+            nativeLibs = diffStringList(old.nativeLibs, new.nativeLibs),
+            permissions = diffStringList(old.permissions, new.permissions)
+        )
+        return if (diff.totalChanged == 0) null else diff
     }
 
     private fun diffFiles(old: Snapshot, new: Snapshot): List<FileChange> {

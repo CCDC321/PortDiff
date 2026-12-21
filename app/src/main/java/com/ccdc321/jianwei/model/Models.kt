@@ -3,7 +3,19 @@ package com.ccdc321.jianwei.model
 import kotlinx.serialization.Serializable
 
 /** 快照数据结构版本；后续字段演进时用于迁移。 */
-const val SNAPSHOT_SCHEMA_VERSION = 1
+const val SNAPSHOT_SCHEMA_VERSION = 2
+
+/** 对外 JSON 封装格式名与格式版本（与内部模型 schemaVersion 区分）。 */
+const val SNAPSHOT_FORMAT = "jianwei-snapshot"
+const val SNAPSHOT_FORMAT_VERSION = 2
+const val APP_VERSION_NAME = "0.2.0"
+
+/** 用户可见文件目录（Root 文件扫描/下载整理用）。 */
+val USER_FILE_ROOTS = listOf(
+    "/storage/emulated/0/Download",
+    "/storage/emulated/0/Documents",
+    "/storage/emulated/0/Android/media"
+)
 
 /** 默认扫描的只读系统分区挂载点（MIX Fold 3 / 高通平台动态分区口径）。 */
 val DEFAULT_FILE_ROOTS = listOf(
@@ -22,9 +34,13 @@ data class SnapshotOptions(
     val includePackages: Boolean = true,
     val includeProps: Boolean = true,
     val includePartitions: Boolean = true,
+    /** 是否采集四大组件、权限和 native 库列表（应用对比更细，但存档会变大）。 */
+    val includeComponents: Boolean = true,
     /** 是否递归采集文件元数据（较慢，且文件清单可能较大）。 */
     val scanFiles: Boolean = false,
     val fileRoots: List<String> = DEFAULT_FILE_ROOTS,
+    /** 是否额外扫描下载/文档/媒体等用户目录（通常需要 Root 才能读全）。 */
+    val includeUserFiles: Boolean = false,
     val note: String = ""
 )
 
@@ -106,19 +122,66 @@ data class FileEntry(
     val sha256: String? = null
 )
 
+/** 应用清单中的可分析组件；仅记录类名/库名，不读取组件内容。 */
+@Serializable
+data class AppComponents(
+    val activities: List<String> = emptyList(),
+    val services: List<String> = emptyList(),
+    val receivers: List<String> = emptyList(),
+    val providers: List<String> = emptyList(),
+    val nativeLibs: List<String> = emptyList(),
+    val permissions: List<String> = emptyList()
+)
+
 @Serializable
 data class PackageInfo(
     val packageName: String,
+    /** 系统界面显示的应用名（可能是中文资源）；root shell 兜底时为空。 */
+    val label: String? = null,
     val versionName: String? = null,
     val versionCode: Long = 0L,
     val firstInstallTime: Long = 0L,
     val lastUpdateTime: Long = 0L,
     val isSystem: Boolean = false,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /** APK 与 split APK 路径。 */
+    val sourceDirs: List<String> = emptyList(),
+    /** StorageStats 口径：APK/资源占用（字节）。 */
+    val apkBytes: Long? = null,
+    /** StorageStats 口径：应用数据占用（字节，不含缓存）。 */
+    val dataBytes: Long? = null,
+    val cacheBytes: Long? = null,
+    /** 外部存储 Android/data、obb、media 等估算占用（字节，可能需 Root 实时统计）。 */
+    val externalBytes: Long? = null,
+    /** 四大组件、权限与 native 库；旧 JSON 或关闭组件采集时为 null。 */
+    val components: AppComponents? = null
+) {
+    /** 已采集到的总占用；未知项按 0 处理，全部未知时为 null。 */
+    val totalBytes: Long?
+        get() {
+            val parts = listOfNotNull(apkBytes, dataBytes, cacheBytes, externalBytes)
+            return if (parts.isEmpty()) null else parts.sum()
+        }
+}
+
+/** 应用详情中单个存储路径的实时占用（按需通过 Root du 计算）。 */
+@Serializable
+data class AppPathSize(
+    val path: String,
+    val category: String,
+    val exists: Boolean = true,
+    val bytes: Long? = null,
+    val error: String? = null
 )
 
 @Serializable
 data class Snapshot(
+    /** 封装格式标识，导入时用于识别是不是鉴微快照。 */
+    val format: String = SNAPSHOT_FORMAT,
+    /** 对外格式版本；未来发生不兼容结构调整时递增并写迁移。 */
+    val formatVersion: Int = SNAPSHOT_FORMAT_VERSION,
+    /** 生成该 JSON 的 App 版本名，仅用于展示/排查。 */
+    val appVersion: String? = APP_VERSION_NAME,
     val schemaVersion: Int = SNAPSHOT_SCHEMA_VERSION,
     val id: String,
     val label: String,
@@ -153,5 +216,15 @@ data class SnapshotMeta(
     val rootAvailable: Boolean,
     val packageCount: Int,
     val fileCount: Int,
-    val partitionCount: Int
+    val partitionCount: Int,
+    /** 索引结构版本；旧索引缺少新增字段时用于触发重建。 */
+    val metaVersion: Int = 1,
+    /** 从定制版本属性解析出的短版本，如 CoCoV63。 */
+    val romTag: String? = null,
+    /** 完整定制增量号，如 4.0.100.1_By_CoCoV63.XEQCNXM。 */
+    val custIncremental: String? = null,
+    /** 系统展示版本/官方增量号兜底。 */
+    val displayVersion: String? = null,
+    /** 市场名称，如 Xiaomi MIX Fold 3。 */
+    val marketName: String? = null
 )

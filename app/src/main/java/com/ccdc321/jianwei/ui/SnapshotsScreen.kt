@@ -1,15 +1,22 @@
 package com.ccdc321.jianwei.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,15 +33,18 @@ fun SnapshotsScreen(
     state: UiState,
     onCreate: (String, SnapshotOptions, Boolean) -> Unit,
     onDelete: (String) -> Unit,
-    onSelectOld: (String) -> Unit,
-    onSelectNew: (String) -> Unit,
     onExport: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
-    onCompareLatest: () -> Unit,
-    onGoCompare: () -> Unit
+    onCompareCurrent: (String) -> Unit,
+    onImportUri: (Uri) -> Unit,
+    onScanDownloads: () -> Unit,
+    onQrImport: () -> Unit
 ) {
     var showCreate by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<SnapshotMeta?>(null) }
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let(onImportUri) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -43,73 +53,97 @@ fun SnapshotsScreen(
     ) {
         item {
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("快照对比", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "刷机或系统更新前点“保存当前快照”，更新后再保存一次即可看到版本、分区、应用与文件差异。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { showCreate = true }, enabled = !state.busy) {
-                            Icon(Icons.Filled.Add, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("保存当前快照")
-                        }
-                        OutlinedButton(
-                            onClick = onCompareLatest,
-                            enabled = state.metas.size >= 2 && !state.busy
-                        ) {
-                            Icon(Icons.Filled.CompareArrows, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("对比最近两次")
-                        }
+                Column(Modifier.padding(18.dp)) {
+                    Text("刷机 / 更新对比", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    StepText("1", "更新前保存一份快照")
+                    StepText("2", "更新后，在这份快照上点“对比现在”")
+                    StepText("3", "也可以再保存一份，或到“对比”页比较两份存档")
+
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = { showCreate = true },
+                        enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("保存当前快照")
                     }
-                    if (state.oldId != null || state.newId != null) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "A=${state.oldId?.takeLast(4) ?: "未选"}  B=${state.newId?.takeLast(4) ?: "未选"}",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            TextButton(onClick = onGoCompare) { Text("前往对比 →") }
-                        }
+
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AssistChip(
+                            onClick = {
+                                filePicker.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("导入 JSON") }
+                        )
+                        AssistChip(
+                            onClick = onScanDownloads,
+                            leadingIcon = {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("扫描下载目录") }
+                        )
+                        AssistChip(
+                            onClick = onQrImport,
+                            leadingIcon = {
+                                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("扫码导入") }
+                        )
                     }
+
                     if (state.busy) {
                         Spacer(Modifier.height(12.dp))
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(
-                            state.progress,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
+                        if (state.progress.isNotBlank()) {
+                            Text(
+                                state.progress,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
+        item {
+            Text(
+                "我的快照（${state.metas.size}）",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
         if (state.metas.isEmpty() && !state.busy) {
             item {
-                Text(
-                    "还没有快照。点“保存当前快照”建立第一份基线。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Card(Modifier.fillMaxWidth()) {
+                    Text(
+                        "还没有快照。先点上方按钮，保存当前系统作为更新前基线。",
+                        Modifier.padding(18.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
         items(state.metas, key = { it.id }) { meta ->
             SnapshotCard(
                 meta = meta,
-                isOld = state.oldId == meta.id,
-                isNew = state.newId == meta.id,
-                onSelectOld = { onSelectOld(meta.id) },
-                onSelectNew = { onSelectNew(meta.id) },
+                busy = state.busy,
                 onExport = { onExport(meta.id) },
                 onOpenDetail = { onOpenDetail(meta.id) },
+                onCompareCurrent = { onCompareCurrent(meta.id) },
                 onDelete = { deleting = meta }
             )
         }
@@ -130,7 +164,7 @@ fun SnapshotsScreen(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("删除快照？") },
-            text = { Text("将删除「${meta.label}」的本地存档，此操作不可恢复。") },
+            text = { Text("将删除「${meta.label.ifBlank { meta.romTag ?: "该快照" }}」的本地存档，此操作不可恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(meta.id)
@@ -142,40 +176,81 @@ fun SnapshotsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StepText(number: String, text: String) {
+    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = RoundedCornerShape(999.dp)
+        ) {
+            Text(
+                number,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SnapshotCard(
     meta: SnapshotMeta,
-    isOld: Boolean,
-    isNew: Boolean,
-    onSelectOld: () -> Unit,
-    onSelectNew: () -> Unit,
+    busy: Boolean,
     onExport: () -> Unit,
     onOpenDetail: () -> Unit,
+    onCompareCurrent: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
         onClick = onOpenDetail,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isOld || isNew)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.surface
-        )
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(meta.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                if (isOld) Badge { Text("A 旧") }
-                if (isNew) { Spacer(Modifier.width(6.dp)); Badge { Text("B 新") } }
-            }
-            Spacer(Modifier.height(4.dp))
+        Column(Modifier.padding(16.dp)) {
+            val hasUserLabel = meta.label.isNotBlank()
+            val title = if (hasUserLabel) meta.label else (meta.romTag ?: "未命名快照")
+
             Text(
-                "${formatDateTime(meta.createdAt)} · ${meta.model} · Android ${meta.androidRelease} (${meta.sdkInt})",
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2
+            )
+
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "${formatDateTime(meta.createdAt)} · Android ${meta.androidRelease}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            val fullVersion = meta.custIncremental?.takeIf { it.isNotBlank() }
+                ?: meta.displayVersion?.takeIf { it.isNotBlank() }
+                ?: meta.romTag?.takeIf { it.isNotBlank() }
+            if (!fullVersion.isNullOrBlank() && fullVersion != title) {
+                Spacer(Modifier.height(7.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(9.dp)
+                ) {
+                    Text(
+                        fullVersion,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 3,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
             Text(
                 buildString {
                     append("应用 ${meta.packageCount}")
@@ -186,26 +261,30 @@ private fun SnapshotCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onOpenDetail, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("详情")
+
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = onCompareCurrent,
+                    enabled = !busy,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.CompareArrows,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("对比现在")
                 }
-                TextButton(onClick = onSelectOld, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text(if (isOld) "✓ 旧版 A" else "设为旧 A")
+                Spacer(Modifier.width(4.dp))
+                TextButton(onClick = onOpenDetail) { Text("详情") }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onExport) {
+                    Icon(Icons.Filled.IosShare, contentDescription = "导出快照")
                 }
-                TextButton(onClick = onSelectNew, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text(if (isNew) "✓ 新版 B" else "设为新 B")
-                }
-                TextButton(onClick = onExport, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Icon(Icons.Filled.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("导出")
-                }
-                TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("删除")
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = "删除快照")
                 }
             }
         }
@@ -239,6 +318,11 @@ private fun CreateSnapshotDialog(
                 CheckRow("应用列表与版本", options.includePackages) {
                     options = options.copy(includePackages = it)
                 }
+                if (options.includePackages) {
+                    CheckRow("应用组件、权限与 Native 库", options.includeComponents) {
+                        options = options.copy(includeComponents = it)
+                    }
+                }
                 CheckRow("系统属性（getprop / build.prop）", options.includeProps) {
                     options = options.copy(includeProps = it)
                 }
@@ -268,6 +352,12 @@ private fun CreateSnapshotDialog(
                             )
                         }
                     }
+                    CheckRow(
+                        "同时扫描下载 / 文档 / 媒体目录（建议 Root，文件可能很多）",
+                        options.includeUserFiles
+                    ) {
+                        options = options.copy(includeUserFiles = it)
+                    }
                 }
                 if (!rootMode) {
                     Text(
@@ -278,7 +368,7 @@ private fun CreateSnapshotDialog(
                     )
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                CheckRow("保存后自动与上一版对比", comparePrev) { comparePrev = it }
+                CheckRow("保存后自动与上一份快照对比", comparePrev) { comparePrev = it }
             }
         },
         confirmButton = {

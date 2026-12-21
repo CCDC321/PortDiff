@@ -41,6 +41,29 @@ data class PartitionChange(
 }
 
 @Serializable
+data class ComponentNameChange(
+    val added: List<String> = emptyList(),
+    val removed: List<String> = emptyList()
+) {
+    val changedCount: Int get() = added.size + removed.size
+}
+
+@Serializable
+data class PackageComponentDiff(
+    val activities: ComponentNameChange? = null,
+    val services: ComponentNameChange? = null,
+    val receivers: ComponentNameChange? = null,
+    val providers: ComponentNameChange? = null,
+    val nativeLibs: ComponentNameChange? = null,
+    val permissions: ComponentNameChange? = null
+) {
+    val totalChanged: Int
+        get() = listOfNotNull(
+            activities, services, receivers, providers, nativeLibs, permissions
+        ).sumOf { it.changedCount }
+}
+
+@Serializable
 data class PackageChange(
     val packageName: String,
     val kind: ChangeKind,
@@ -49,7 +72,11 @@ data class PackageChange(
     val oldVersionCode: Long? = null,
     val newVersionCode: Long? = null,
     val oldSystem: Boolean? = null,
-    val newSystem: Boolean? = null
+    val newSystem: Boolean? = null,
+    /** 优先使用新版名称，卸载项回退旧版名称；旧 diff JSON 无此字段时为 null。 */
+    val displayLabel: String? = null,
+    /** 版本号未变但组件/so/权限发生变化时也会生成修改记录。 */
+    val componentDiff: PackageComponentDiff? = null
 )
 
 @Serializable

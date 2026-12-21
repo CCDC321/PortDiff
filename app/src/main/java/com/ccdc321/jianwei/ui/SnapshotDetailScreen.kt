@@ -1,10 +1,12 @@
 package com.ccdc321.jianwei.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -17,6 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.ccdc321.jianwei.collect.FileClassifier
+import com.ccdc321.jianwei.model.AppPathSize
+import com.ccdc321.jianwei.model.PackageInfo
 import com.ccdc321.jianwei.model.Snapshot
 
 private enum class DetailTab(val title: String) {
@@ -35,7 +41,10 @@ fun SnapshotDetailScreen(
     snapshot: Snapshot,
     onBack: () -> Unit,
     onExport: (String) -> Unit,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Unit,
+    probingPackage: String? = null,
+    pathSizes: Map<String, List<AppPathSize>> = emptyMap(),
+    onProbePaths: (String, List<String>, Boolean) -> Unit = { _, _, _ -> }
 ) {
     var tab by remember { mutableStateOf(DetailTab.Overview) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -81,7 +90,12 @@ fun SnapshotDetailScreen(
             when (tab) {
                 DetailTab.Overview -> OverviewTab(snapshot)
                 DetailTab.Props -> PropsTab(snapshot)
-                DetailTab.Apps -> AppsTab(snapshot)
+                DetailTab.Apps -> AppsTab(
+                    snapshot = snapshot,
+                    probingPackage = probingPackage,
+                    pathSizes = pathSizes,
+                    onProbePaths = onProbePaths
+                )
                 DetailTab.Parts -> PartsTab(snapshot)
                 DetailTab.Files -> FilesTab(snapshot)
             }
@@ -307,44 +321,236 @@ private fun PropsTab(s: Snapshot) {
     }
 }
 
+private enum class AppSort(val label: String) {
+    Name("名称"),
+    Size("占用"),
+    Update("更新时间"),
+    Install("安装时间")
+}
+
 @Composable
-private fun AppsTab(s: Snapshot) {
+private fun AppsTab(
+    snapshot: Snapshot,
+    probingPackage: String?,
+    pathSizes: Map<String, List<AppPathSize>>,
+    onProbePaths: (String, List<String>, Boolean) -> Unit
+) {
     var query by remember { mutableStateOf("") }
-    val apps = remember(s, query) {
+    var sort by remember { mutableStateOf(AppSort.Update) }
+    var ascending by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<PackageInfo?>(null) }
+
+    val apps = remember(snapshot, query, sort, ascending) {
         val q = query.trim().lowercase()
-        s.packages.filter {
+        val filtered = snapshot.packages.filter {
             q.isBlank() || it.packageName.lowercase().contains(q) ||
-                (it.versionName?.lowercase()?.contains(q) == true)
-        }.sortedBy { it.packageName }
+                it.label?.lowercase()?.contains(q) == true ||
+                it.versionName?.lowercase()?.contains(q) == true
+        }
+        val sorted = when (sort) {
+            AppSort.Name -> filtered.sortedBy { (it.label ?: it.packageName).lowercase() }
+            AppSort.Size -> filtered.sortedBy { it.totalBytes ?: -1L }
+            AppSort.Update -> filtered.sortedBy { it.lastUpdateTime }
+            AppSort.Install -> filtered.sortedBy { it.firstInstallTime }
+        }
+        if (ascending) sorted else sorted.reversed()
     }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        SearchField(query, { query = it }, "搜索包名 / 版本名")
+        SearchField(query, { query = it }, "搜索应用名 / 包名 / 版本")
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AppSort.entries.forEach { mode ->
+                val selected = sort == mode
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        if (selected) {
+                            ascending = !ascending
+                        } else {
+                            sort = mode
+                            // 名称默认 A→Z；数值/时间默认新→旧、大→小。
+                            ascending = mode == AppSort.Name
+                        }
+                    },
+                    label = {
+                        Text(buildString {
+                            append(mode.label)
+                            if (selected) append(if (ascending) " ↑" else " ↓")
+                        })
+                    }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
-            "共 ${s.packages.size} 个，匹配 ${apps.size} 个" +
+            "共 ${snapshot.packages.size} 个，匹配 ${apps.size} 个" +
                 if (apps.size > LIST_LIMIT) "，仅显示前 $LIST_LIMIT" else "",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(apps.take(LIST_LIMIT), key = { it.packageName }) { p ->
-                Card(Modifier.fillMaxWidth()) {
+                Card(
+                    Modifier.fillMaxWidth().clickable { selected = p }
+                ) {
                     Row(
                         Modifier.padding(10.dp).fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        AppIcon(p.packageName, p.label)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(p.packageName, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                p.label ?: p.packageName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                p.packageName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
                             Text(
                                 listOfNotNull(
                                     p.versionName,
                                     p.versionCode.takeIf { c -> c > 0 }?.let { "($it)" },
-                                    if (p.isSystem) "系统" else null
+                                    if (p.isSystem) "系统" else null,
+                                    p.totalBytes?.let { formatBytes(it) }
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+
+    selected?.let { p ->
+        AppDetailDialog(
+            pkg = p,
+            rootAvailable = snapshot.rootAvailable,
+            probing = probingPackage == p.packageName,
+            paths = pathSizes[p.packageName],
+            onProbe = { onProbePaths(p.packageName, p.sourceDirs, snapshot.rootAvailable) },
+            onDismiss = { selected = null }
+        )
+    }
+}
+
+@Composable
+private fun AppDetailDialog(
+    pkg: PackageInfo,
+    rootAvailable: Boolean,
+    probing: Boolean,
+    paths: List<AppPathSize>?,
+    onProbe: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(pkg.packageName, pkg.label, Modifier.size(48.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(pkg.label ?: pkg.packageName, fontWeight = FontWeight.Bold)
+                        Text(
+                            pkg.packageName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                InfoRow("版本", listOfNotNull(pkg.versionName, pkg.versionCode.takeIf { it > 0 }?.let { "($it)" }).joinToString(" "))
+                InfoRow("首次安装", formatFullTime(pkg.firstInstallTime))
+                InfoRow("最后更新", formatFullTime(pkg.lastUpdateTime))
+                InfoRow("APK 占用", formatBytes(pkg.apkBytes))
+                InfoRow("数据占用", formatBytes(pkg.dataBytes))
+                InfoRow("缓存占用", formatBytes(pkg.cacheBytes))
+                pkg.components?.let { c ->
+                    Spacer(Modifier.height(8.dp))
+                    Text("组件与库", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "页面 ${c.activities.size} · 服务 ${c.services.size} · 广播 ${c.receivers.size}\n" +
+                            "Provider ${c.providers.size} · Native ${c.nativeLibs.size} · 权限 ${c.permissions.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Text("存储路径", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+
+                val displayPaths = paths ?: pkg.sourceDirs.map {
+                    AppPathSize(path = it, category = "APK / Split", bytes = pkg.apkBytes)
+                }
+                Column(
+                    Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (displayPaths.isEmpty()) {
+                        Text(
+                            "暂无路径信息，可点下方按钮通过 Root 实时统计。",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    displayPaths.forEach { item ->
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    item.category,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    when {
+                                        item.bytes != null -> formatBytes(item.bytes)
+                                        item.exists == false -> "不存在"
+                                        else -> "未统计"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                item.path,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            item.error?.let {
+                                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onProbe, enabled = !probing) {
+                        Text(if (probing) "统计中…" else "Root 实时统计全部路径")
+                    }
+                    TextButton(onClick = onDismiss) { Text("关闭") }
+                }
+                if (!rootAvailable) {
+                    Text(
+                        "当前快照未使用 Root；/data/data 与 Android/data 等私有路径可能无法统计。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
             }
         }
@@ -396,12 +602,25 @@ private fun FilesTab(s: Snapshot) {
         return
     }
     var query by remember { mutableStateOf("") }
-    val files = remember(s, query) {
+    var category by remember { mutableStateOf("全部") }
+    val files = remember(s, query, category) {
         val q = query.trim().lowercase()
-        s.files.filter { q.isBlank() || it.path.lowercase().contains(q) }
+        s.files.filter {
+            (q.isBlank() || it.path.lowercase().contains(q)) &&
+                (category == "全部" || FileClassifier.classify(it.path) == category)
+        }
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         SearchField(query, { query = it }, "搜索文件路径")
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FileClassifier.categories.forEach { c ->
+                FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
             "共 ${s.files.size} 个，匹配 ${files.size} 个" +
                 if (files.size > LIST_LIMIT) "，仅显示前 $LIST_LIMIT" else "",
@@ -413,7 +632,8 @@ private fun FilesTab(s: Snapshot) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(f.path, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     Text(
-                        "${formatBytes(f.size)} · ${f.mode ?: "?"} · ${f.selinuxContext ?: "-"}",
+                        "${FileClassifier.classify(f.path)} · ${formatBytes(f.size)} · " +
+                            "${f.mode ?: "?"} · ${f.selinuxContext ?: "-"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

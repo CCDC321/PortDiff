@@ -4,6 +4,7 @@ import android.content.Context
 import com.ccdc321.jianwei.model.DeviceInfo
 import com.ccdc321.jianwei.model.Snapshot
 import com.ccdc321.jianwei.model.SnapshotOptions
+import com.ccdc321.jianwei.model.USER_FILE_ROOTS
 import com.ccdc321.jianwei.root.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,16 +29,22 @@ class SnapshotCollector(private val appContext: Context) {
         onProgress("采集系统版本 / 内核 / 基带…")
         var device = SystemInfoCollector.collect(now)
 
+        val effectiveOptions = if (options.scanFiles && options.includeUserFiles) {
+            options.copy(fileRoots = (options.fileRoots + USER_FILE_ROOTS).distinct())
+        } else options
+
         var rootAvailable = false
         var dump: RootDump? = null
-        val needShell = options.includeProps || options.includePartitions ||
-            options.scanFiles || (options.includePackages && useRoot)
+        val needShell = effectiveOptions.includeProps || effectiveOptions.includePartitions ||
+            effectiveOptions.scanFiles || (effectiveOptions.includePackages && useRoot)
         if (needShell) {
             rootAvailable = if (useRoot) {
                 onProgress("进阶模式：检查 Root 授权…")
-                val granted = runCatching { Shell.hasRoot() }.getOrDefault(false)
+                val status = runCatching { Shell.probe(force = true) }.getOrNull()
+                val granted = status?.granted == true
                 if (!granted) {
-                    warnings += "已开启 Root 模式但未获得 su 授权，已按普通权限采集可读部分。"
+                    warnings += status?.message
+                        ?: "已开启 Root 模式但未获得 su 授权，已按普通权限采集可读部分。"
                 }
                 granted
             } else {
@@ -47,7 +54,7 @@ class SnapshotCollector(private val appContext: Context) {
 
             dump = runCatching {
                 RootCollector.collect(
-                    options,
+                    effectiveOptions,
                     asRoot = rootAvailable,
                     selfPackage = appContext.packageName
                 )
@@ -64,7 +71,9 @@ class SnapshotCollector(private val appContext: Context) {
         var packageAccessLimited = false
         val packages = if (options.includePackages) {
             onProgress("枚举已安装应用…")
-            val pmPackages = runCatching { PackageCollector.collect(appContext) }
+            val pmPackages = runCatching {
+                PackageCollector.collect(appContext, options.includeComponents)
+            }
                 .onFailure { warnings += "应用列表采集失败: ${it.message}" }
                 .getOrDefault(emptyList())
             val rootPackages = dump?.rootPackages.orEmpty()
@@ -98,10 +107,10 @@ class SnapshotCollector(private val appContext: Context) {
         Snapshot(
             id = id,
             label = label.ifBlank { defaultLabel(now, device) },
-            note = options.note,
+            note = effectiveOptions.note,
             createdAt = now,
             rootAvailable = rootAvailable,
-            options = options,
+            options = effectiveOptions,
             device = device,
             props = if (options.includeProps) dump?.props.orEmpty() else emptyMap(),
             partitionProps = if (options.includeProps) dump?.partitionProps.orEmpty() else emptyMap(),

@@ -18,7 +18,12 @@ It answers one question:
 
 The snapshot concept is inspired by [LibChecker](https://github.com/LibChecker/LibChecker/), but DiffLens focuses on **archivable, shareable whole-build diffs** for ROM porting and regression checks rather than the SDKs inside a single app.
 
-Current version: **0.1.0 (early usable release)**. The collect → save → compare → export flow works; deeper component analysis is still on the roadmap.
+<p>
+  <img src="docs/screenshots/home.png" alt="DiffLens snapshot home" width="280" />
+  <img src="docs/screenshots/apps.png" alt="App list and sorting" width="280" />
+</p>
+
+Current version: **0.2.0**. The main flow is now “save a baseline before updating → tap **Compare now** after updating → review changes or save a second snapshot”. It also includes a single-snapshot browser, localized app names/icons, reversible sorting, component/Native-library inventory, JSON import/export, Download-folder scanning, QR transfer, and real root authorization detection.
 
 ---
 
@@ -49,15 +54,51 @@ After explicitly enabling it in the System screen and granting su in KernelSU/Ma
 - Restricted `build.prop`, mount and capacity details;
 - File metadata for key directories: path, size, mtime, octal permissions, UID/GID, and SELinux context.
 
-Root is an explicit switch. When disabled, no `su` command is executed. Root collection runs read-only commands and never modifies partitions.
+Root is an explicit switch. When enabled, DiffLens runs `id` and requires real `uid=0`, probing `su` on `PATH`, `/debug_ramdisk/su`, `/system/bin/su`, `/system/xbin/su`, and common Magisk/KernelSU/APatch paths. If authorization fails, the switch rolls back to off and shows the reason. Root collection runs read-only commands and never modifies partitions.
 
 ### Snapshots and comparison
 
-- Save the current state with a note (e.g. `before-update`, `build-X`);
-- Optionally **auto-compare with the previous snapshot** after saving;
-- Manually assign any two snapshots as A (old) / B (new), or compare the latest two with one tap;
-- Changes grouped into **System / Partitions / Apps / Properties / Files**;
+The home screen follows one explicit flow:
+
+1. Save a baseline snapshot before updating or flashing;
+2. Afterward, tap **Compare now** on that card to collect the live system and open the diff immediately—no mandatory second saved snapshot;
+3. Save the new state when you need a permanent archive, or compare any two saved snapshots on the Compare screen.
+
+Details:
+
+- Snapshots can have notes such as `before-update` or `CoCoV63`; unnamed snapshots fall back to a short system version label;
+- Cards show the raw custom version string from `ro.miui.cust_incremental` (for example `4.0.100.1_By_CoCoV63.XEQCNXM`) instead of only an extracted short tag, so custom naming schemes are not lost;
+- Two-snapshot comparison uses explicit **old snapshot / new snapshot** selectors and starts automatically; there is no extra manual “start comparison” button;
+- Changes are grouped into **System / Partitions / Apps / Properties / Files**, with old/new values clearly labeled and color-coded;
+- App diffs show icons, localized names, package names and version changes, with **changed only / all apps** filtering;
+- An app is also marked modified when its components, permissions or native libraries change while its version remains unchanged;
 - Export a standalone **HTML report** and structured **JSON** for sharing, archiving, or scripting.
+
+The system back button follows the visible hierarchy: snapshot detail returns to the list first, and Compare/System tabs return to the previous tab instead of leaving the app immediately.
+
+### App details, components and sorting
+
+- The app list shows localized labels, icons, package names, versions, and total usage;
+- Sort by name, storage usage, last-update time, or first-install time; tap the active sort field again to reverse ascending/descending order;
+- Snapshot collection can include Activities, Services, Receivers, Providers, permissions and Native `.so` file names;
+- Diff cards can expand to show added/removed components, permissions and native libraries, with an external-search action for looking up their purpose;
+- Open an app to inspect APK/split APK paths, `/data/data`, device-protected data, external `Android/data`, `obb`, and `Android/media`;
+- In root mode, selected paths are measured with live `du`; without root, StorageStats APK/data/cache values are shown when available;
+- User files are classified locally as installers, archives, videos, audio, images, documents, logs, system libraries, kernel/firmware, configuration, and more.
+
+> For older snapshots or snapshots collected without components, the `components` field is empty. DiffLens does not interpret “components were not collected” as “all components were removed”. Component-level diffs require two new snapshots with component collection enabled.
+
+### Snapshot transfer and import
+
+- Export as a JSON file, share it through the system sheet, or display a QR code;
+- On Android 10+, files are written to the public `Download/DiffLens/` directory; older versions use the public Download directory;
+- Import through the system file picker, automatic/manual scanning of `Download/DiffLens/`, or camera QR scanning;
+- Large snapshots are compressed and split into multiple QR frames that the importer reassembles;
+- Importing the same snapshot ID overwrites the previous copy instead of creating a duplicate.
+
+### Forward/backward compatibility
+
+Each JSON snapshot contains `format`, `formatVersion`, `schemaVersion`, and the collecting app version. Unknown fields are ignored, and every newly added model field has a default, so new releases can read older snapshots. A JSON from a newer format version still attempts to parse while warning that unknown fields may be omitted. Explicit migrations and renames are centralized in `SnapshotCompat`.
 
 ### Lightweight change detection
 
@@ -79,10 +120,10 @@ File scanning is off by default and can be enabled per directory:
 
 ## Typical workflow
 
-1. Before an update or flash, save a snapshot labeled “before”.
-2. Afterward, save another snapshot and keep “compare with previous” enabled.
-3. Review changes by category or export HTML/JSON.
-4. Compare any two historical snapshots as A/B, e.g. two ported builds.
+1. Before an update or flash, save a baseline snapshot labeled “before”.
+2. After the update or flash, tap **Compare now** on that card; a second saved snapshot is not required.
+3. Review system, property, partition, app and file changes, and save the current state if it should be archived.
+4. For long-term comparison, choose old/new saved snapshots on the Compare screen or compare any two archives.
 
 ---
 
@@ -95,12 +136,14 @@ File scanning is off by default and can be enabled per directory:
 /data/data/com.ccdc321.jianwei/files/snapshots/<id>/snapshot.json
 /data/data/com.ccdc321.jianwei/files/snapshots/index.json
 Android/data/com.ccdc321.jianwei/files/exports/*.html | *.json
+Download/DiffLens/DiffLens_*.json
 ```
 
-- Exports use the system share sheet / FileProvider.
-- Uninstalling removes private storage; export important snapshots first.
+- JSON can be saved to the public Download directory or shared through the system sheet/FileProvider.
+- QR import uses the camera only for on-device decoding; images are neither uploaded nor stored.
+- Uninstalling removes private storage, while JSON files in the public Download directory remain. Export important snapshots first.
 
-`QUERY_ALL_PACKAGES` is used only to enumerate installed apps. The app is distributed via APK / GitHub Releases rather than Google Play.
+The app uses `QUERY_ALL_PACKAGES` to enumerate installed apps and `CAMERA` for QR import. It is distributed via APK / GitHub Releases rather than Google Play.
 
 ---
 
@@ -118,10 +161,12 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. Pushes to `main` trigger Gi
 
 ## Roadmap
 
-- [ ] App components, native libraries and ABI analysis;
+- [x] Local inventory and add/remove diff for app components, permissions and native libraries (online rule database not yet integrated);
+- [ ] Component-purpose rules, known-SDK labels and deeper ABI analysis;
 - [ ] Content hashing and text diff for small config files (`build.prop`, `etc/*.xml`, …);
 - [ ] PC-side Python tool generating compatible JSON from extracted ROM images/directories;
-- [ ] Snapshot import/export, compression and migration;
+- [x] JSON import/export, Download-folder scanning, compressed multi-frame QR transfer;
+- [ ] Package-purpose recognition and finer storage classification;
 - [ ] Diff ignore rules, search and tags;
 - [ ] Room indexing and pagination for large file trees;
 - [ ] Signed releases and GitHub Releases.

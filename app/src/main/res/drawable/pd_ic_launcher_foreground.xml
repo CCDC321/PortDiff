@@ -4,20 +4,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 左：旧版本卡片 -->
+
+    <!-- 左：旧快照卡片，沿用最初版本的档案/列表意象 -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M28,32 h22 a4,4 0 0 1 4,4 v40 a4,4 0 0 1 -4,4 h-22 a4,4 0 0 1 -4,-4 v-40 a4,4 0 0 1 4,-4 z" />
-    <path android:fillColor="#2E4BD8" android:pathData="M31,44 h16 v4 h-16 z" />
-    <path android:fillColor="#2E4BD8" android:pathData="M31,54 h16 v4 h-16 z" />
-    <path android:fillColor="#2E4BD8" android:pathData="M31,64 h10 v4 h-10 z" />
-    <!-- 右：新版本卡片（描边） -->
+        android:pathData="M28,31 h22 a5,5 0 0 1 5,5 v41 a5,5 0 0 1 -5,5 h-22 a5,5 0 0 1 -5,-5 v-41 a5,5 0 0 1 5,-5 z" />
+    <path android:fillColor="#F45D1D" android:pathData="M31,44 h16 v4.2 h-16 z" />
+    <path android:fillColor="#F45D1D" android:pathData="M31,54.5 h16 v4.2 h-16 z" />
+    <path android:fillColor="#FFB15C" android:pathData="M31,65 h10 v4.2 h-10 z" />
+
+    <!-- 右：新快照卡片，描边与左侧形成新旧对比 -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="4"
-        android:pathData="M58,32 h22 a4,4 0 0 1 4,4 v40 a4,4 0 0 1 -4,4 h-22 a4,4 0 0 1 -4,-4 v-40 a4,4 0 0 1 4,-4 z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M63,46 h14 v4 h-14 z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M63,56 h14 v4 h-14 z" />
-    <path android:fillColor="#9FE8C4" android:pathData="M63,66 h9 v4 h-9 z" />
+        android:strokeWidth="4.2"
+        android:pathData="M58,31 h22 a5,5 0 0 1 5,5 v41 a5,5 0 0 1 -5,5 h-22 a5,5 0 0 1 -5,-5 v-41 a5,5 0 0 1 5,-5 z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M63,46 h14 v4.2 h-14 z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M63,56.5 h14 v4.2 h-14 z" />
+    <path android:fillColor="#FFE1CF" android:pathData="M63,67 h9 v4.2 h-9 z" />
+
+    <!-- 中间轻量对比箭头 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51.2,50.2 L55.4,54 L51.2,57.8 Z" />
 </vector>
