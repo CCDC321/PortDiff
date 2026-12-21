@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.ccdc321.portdiff"
+    namespace = "com.ccdc321.jianwei"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.ccdc321.portdiff"
+        applicationId = "com.ccdc321.jianwei"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

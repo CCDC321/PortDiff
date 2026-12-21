@@ -1,4 +1,4 @@
-package com.ccdc321.portdiff.ui
+package com.ccdc321.jianwei.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,9 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ccdc321.portdiff.model.DEFAULT_FILE_ROOTS
-import com.ccdc321.portdiff.model.SnapshotMeta
-import com.ccdc321.portdiff.model.SnapshotOptions
+import com.ccdc321.jianwei.model.DEFAULT_FILE_ROOTS
+import com.ccdc321.jianwei.model.SnapshotMeta
+import com.ccdc321.jianwei.model.SnapshotOptions
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

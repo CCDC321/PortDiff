@@ -1,4 +1,4 @@
-package com.ccdc321.portdiff.ui
+package com.ccdc321.jianwei.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,8 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ccdc321.portdiff.model.ChangeKind
-import com.ccdc321.portdiff.model.SnapshotDiff
+import com.ccdc321.jianwei.model.ChangeKind
+import com.ccdc321.jianwei.model.SnapshotDiff
 import java.io.File
 
 private enum class DiffFilter(val label: String) {

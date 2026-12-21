@@ -1,10 +1,10 @@
-package com.ccdc321.portdiff.collect
+package com.ccdc321.jianwei.collect
 
 import android.content.Context
-import com.ccdc321.portdiff.model.DeviceInfo
-import com.ccdc321.portdiff.model.Snapshot
-import com.ccdc321.portdiff.model.SnapshotOptions
-import com.ccdc321.portdiff.root.Shell
+import com.ccdc321.jianwei.model.DeviceInfo
+import com.ccdc321.jianwei.model.Snapshot
+import com.ccdc321.jianwei.model.SnapshotOptions
+import com.ccdc321.jianwei.root.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.random.Random

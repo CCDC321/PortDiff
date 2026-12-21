@@ -1,8 +1,8 @@
-package com.ccdc321.portdiff.collect
+package com.ccdc321.jianwei.collect
 
 import android.os.Build
-import com.ccdc321.portdiff.model.BuildPartitionInfo
-import com.ccdc321.portdiff.model.DeviceInfo
+import com.ccdc321.jianwei.model.BuildPartitionInfo
+import com.ccdc321.jianwei.model.DeviceInfo
 import java.io.File
 
 object SystemInfoCollector {

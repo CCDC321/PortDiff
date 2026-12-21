@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PortDiff"
+rootProject.name = "Jianwei"
 include(":app")

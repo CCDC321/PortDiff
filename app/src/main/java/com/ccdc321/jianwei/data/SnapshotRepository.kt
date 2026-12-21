@@ -1,9 +1,9 @@
-package com.ccdc321.portdiff.data
+package com.ccdc321.jianwei.data
 
 import android.content.Context
-import com.ccdc321.portdiff.model.Snapshot
-import com.ccdc321.portdiff.model.SnapshotDiff
-import com.ccdc321.portdiff.model.SnapshotMeta
+import com.ccdc321.jianwei.model.Snapshot
+import com.ccdc321.jianwei.model.SnapshotDiff
+import com.ccdc321.jianwei.model.SnapshotMeta
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -70,13 +70,13 @@ class SnapshotRepository(context: Context) {
     }
 
     fun exportDiff(diff: SnapshotDiff): File {
-        val file = File(exportDir, "portdiff_${diff.oldId}_vs_${diff.newId}.json")
+        val file = File(exportDir, "jianwei_${diff.oldId}_vs_${diff.newId}.json")
         file.writeText(json.encodeToString(diff))
         return file
     }
 
     fun exportHtml(html: String, oldId: String, newId: String): File {
-        val file = File(exportDir, "portdiff_${oldId}_vs_${newId}.html")
+        val file = File(exportDir, "jianwei_${oldId}_vs_${newId}.html")
         file.writeText(html)
         return file
     }

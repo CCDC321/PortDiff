@@ -1,4 +1,4 @@
-package com.ccdc321.portdiff.model
+package com.ccdc321.jianwei.model
 
 import kotlinx.serialization.Serializable
 

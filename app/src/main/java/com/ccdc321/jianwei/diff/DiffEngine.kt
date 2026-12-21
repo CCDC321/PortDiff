@@ -1,14 +1,14 @@
-package com.ccdc321.portdiff.diff
+package com.ccdc321.jianwei.diff
 
-import com.ccdc321.portdiff.model.ChangeKind
-import com.ccdc321.portdiff.model.DiffSummary
-import com.ccdc321.portdiff.model.FieldChange
-import com.ccdc321.portdiff.model.FileChange
-import com.ccdc321.portdiff.model.PackageChange
-import com.ccdc321.portdiff.model.PartitionChange
-import com.ccdc321.portdiff.model.PropChange
-import com.ccdc321.portdiff.model.Snapshot
-import com.ccdc321.portdiff.model.SnapshotDiff
+import com.ccdc321.jianwei.model.ChangeKind
+import com.ccdc321.jianwei.model.DiffSummary
+import com.ccdc321.jianwei.model.FieldChange
+import com.ccdc321.jianwei.model.FileChange
+import com.ccdc321.jianwei.model.PackageChange
+import com.ccdc321.jianwei.model.PartitionChange
+import com.ccdc321.jianwei.model.PropChange
+import com.ccdc321.jianwei.model.Snapshot
+import com.ccdc321.jianwei.model.SnapshotDiff
 
 object DiffEngine {
 

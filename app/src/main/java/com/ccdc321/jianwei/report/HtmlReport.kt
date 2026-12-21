@@ -1,7 +1,7 @@
-package com.ccdc321.portdiff.report
+package com.ccdc321.jianwei.report
 
-import com.ccdc321.portdiff.model.ChangeKind
-import com.ccdc321.portdiff.model.SnapshotDiff
+import com.ccdc321.jianwei.model.ChangeKind
+import com.ccdc321.jianwei.model.SnapshotDiff
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -17,7 +17,7 @@ object HtmlReport {
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PortDiff ${esc(d.oldLabel)} → ${esc(d.newLabel)}</title>
+<title>鉴微 ${esc(d.oldLabel)} → ${esc(d.newLabel)}</title>
 <style>
 :root{color-scheme:light dark}
 body{font-family:-apple-system,Roboto,"Noto Sans CJK SC",sans-serif;margin:0;background:#f5f6fa;color:#1c2333}
@@ -61,7 +61,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace}
   ${section("应用增删与版本", packageTable(d))}
   ${section("属性变化（含各分区 build.prop）", propTable(d))}
   ${section("文件变化", fileTable(d))}
-  <p class="note">由 PortDiff 在设备本地生成。文件“仅时间戳变化”通常来自整包重刷的构建时间，不代表内容改变。</p>
+  <p class="note">由 鉴微 在设备本地生成。文件“仅时间戳变化”通常来自整包重刷的构建时间，不代表内容改变。</p>
 </div></body></html>
 """.trimIndent()
     }

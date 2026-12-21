@@ -1,4 +1,4 @@
-package com.ccdc321.portdiff.data
+package com.ccdc321.jianwei.data
 
 import android.content.Context
 
@@ -9,7 +9,7 @@ import android.content.Context
 class SettingsStore(context: Context) {
 
     private val sp = context.applicationContext
-        .getSharedPreferences("portdiff_settings", Context.MODE_PRIVATE)
+        .getSharedPreferences("jianwei_settings", Context.MODE_PRIVATE)
 
     var rootModeEnabled: Boolean
         get() = sp.getBoolean(KEY_ROOT_MODE, false)

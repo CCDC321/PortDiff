@@ -1,4 +1,4 @@
-package com.ccdc321.portdiff.ui
+package com.ccdc321.jianwei.ui
 
 import android.content.Context
 import android.content.Intent
@@ -20,17 +20,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ccdc321.portdiff.model.DeviceInfo
+import com.ccdc321.jianwei.model.DeviceInfo
 import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { PortDiffTheme { PortDiffApp() } }
+        setContent { JianweiTheme { JianweiApp() } }
     }
 }
 
@@ -42,7 +43,7 @@ private enum class Tab(val title: String, val icon: ImageVector) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PortDiffTheme(content: @Composable () -> Unit) {
+private fun JianweiTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         dynamicLightColorScheme(context)
@@ -71,7 +72,7 @@ fun shareFile(context: Context, file: File, mime: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PortDiffApp(vm: MainViewModel = viewModel()) {
+fun JianweiApp(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     var tab by remember { mutableStateOf(Tab.Snapshots) }
     val snackbarHost = remember { SnackbarHostState() }
@@ -91,7 +92,7 @@ fun PortDiffApp(vm: MainViewModel = viewModel()) {
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("PortDiff · 移植快照对比") })
+            TopAppBar(title = { Text(stringResource(com.ccdc321.jianwei.R.string.app_name)) })
         },
         bottomBar = {
             NavigationBar {

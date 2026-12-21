@@ -1,9 +1,9 @@
-package com.ccdc321.portdiff.collect
+package com.ccdc321.jianwei.collect
 
-import com.ccdc321.portdiff.model.FileEntry
-import com.ccdc321.portdiff.model.PartitionInfo
-import com.ccdc321.portdiff.model.SnapshotOptions
-import com.ccdc321.portdiff.root.Shell
+import com.ccdc321.jianwei.model.FileEntry
+import com.ccdc321.jianwei.model.PartitionInfo
+import com.ccdc321.jianwei.model.SnapshotOptions
+import com.ccdc321.jianwei.root.Shell
 
 /** root / shell 采集到的原始系统数据。 */
 data class RootDump(

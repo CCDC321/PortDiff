@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PortDiff 移植快照</string>
+    <!-- Default (English). Chinese display name lives in values-zh-rCN. -->
+    <string name="app_name">DiffLens</string>
 </resources>

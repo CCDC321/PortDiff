@@ -1,10 +1,10 @@
-package com.ccdc321.portdiff.collect
+package com.ccdc321.jianwei.collect
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.os.Build
-import com.ccdc321.portdiff.model.PackageInfo as PdPackageInfo
+import com.ccdc321.jianwei.model.PackageInfo as PdPackageInfo
 
 object PackageCollector {
 
