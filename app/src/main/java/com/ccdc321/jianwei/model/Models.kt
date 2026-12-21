@@ -8,7 +8,7 @@ const val SNAPSHOT_SCHEMA_VERSION = 2
 /** 对外 JSON 封装格式名与格式版本（与内部模型 schemaVersion 区分）。 */
 const val SNAPSHOT_FORMAT = "jianwei-snapshot"
 const val SNAPSHOT_FORMAT_VERSION = 2
-const val APP_VERSION_NAME = "0.2.1"
+const val APP_VERSION_NAME = "0.2.2"
 
 /** 用户可见文件目录（Root 文件扫描/下载整理用）。 */
 val USER_FILE_ROOTS = listOf(

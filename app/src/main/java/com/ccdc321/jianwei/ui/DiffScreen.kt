@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +30,7 @@ import com.ccdc321.jianwei.model.PackageInfo
 import com.ccdc321.jianwei.model.Snapshot
 import com.ccdc321.jianwei.model.SnapshotDiff
 import com.ccdc321.jianwei.model.SnapshotMeta
+import com.ccdc321.jianwei.diff.PropertyInsights
 import java.io.File
 
 private enum class DiffFilter(val label: String) {
@@ -66,6 +68,8 @@ fun DiffScreen(
 ) {
     val diff = state.diff
     var filter by remember(diff?.createdAt) { mutableStateOf(initialFilter(diff)) }
+    var showRuntimeProps by remember(diff?.createdAt) { mutableStateOf(false) }
+    var propQuery by remember(diff?.createdAt) { mutableStateOf("") }
     var mode by remember {
         mutableStateOf(if (state.newId == LIVE_SNAPSHOT_ID) CompareMode.CURRENT else CompareMode.SAVED)
     }
@@ -83,6 +87,13 @@ fun DiffScreen(
                 onSelectBaseline = onSelectBaseline
             )
             return@Column
+        }
+
+        val runtimePropCount = diff.propChanges.count { PropertyInsights.isRuntimeCounter(it.key) }
+        val visiblePropCount = if (showRuntimeProps) {
+            diff.propChanges.size
+        } else {
+            diff.propChanges.size - runtimePropCount
         }
 
         Card(Modifier.fillMaxWidth()) {
@@ -152,7 +163,11 @@ fun DiffScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             DiffFilter.entries.forEach { f ->
-                val count = filterCount(f, diff)
+                val count = filterCount(
+                    filter = f,
+                    d = diff,
+                    visiblePropCount = visiblePropCount
+                )
                 FilterChip(
                     selected = filter == f,
                     onClick = { filter = f },
@@ -167,6 +182,11 @@ fun DiffScreen(
             d = diff,
             oldSnapshot = state.oldSnapshot,
             newSnapshot = state.newSnapshot,
+            showRuntimeProps = showRuntimeProps,
+            onShowRuntimePropsChange = { showRuntimeProps = it },
+            propQuery = propQuery,
+            onPropQueryChange = { propQuery = it },
+            runtimePropCount = runtimePropCount,
             onSelectFilter = { filter = it }
         )
     }
@@ -377,9 +397,12 @@ private fun CompareHeaderSide(
 
 private fun initialFilter(d: SnapshotDiff?): DiffFilter {
     if (d == null) return DiffFilter.OVERVIEW
+    val hasMeaningfulPropChange = d.propChanges.any {
+        !PropertyInsights.isRuntimeCounter(it.key)
+    }
     return when {
         d.packageChanges.isNotEmpty() -> DiffFilter.PACKAGE
-        d.propChanges.isNotEmpty() -> DiffFilter.PROP
+        hasMeaningfulPropChange -> DiffFilter.PROP
         d.partitionChanges.isNotEmpty() -> DiffFilter.PARTITION
         d.fileChanges.isNotEmpty() -> DiffFilter.FILE
         d.deviceChanges.isNotEmpty() -> DiffFilter.SYSTEM
@@ -387,12 +410,16 @@ private fun initialFilter(d: SnapshotDiff?): DiffFilter {
     }
 }
 
-private fun filterCount(filter: DiffFilter, d: SnapshotDiff): Int? = when (filter) {
+private fun filterCount(
+    filter: DiffFilter,
+    d: SnapshotDiff,
+    visiblePropCount: Int
+): Int? = when (filter) {
     DiffFilter.OVERVIEW -> null
     DiffFilter.SYSTEM -> d.deviceChanges.size
     DiffFilter.PARTITION -> d.partitionChanges.size
     DiffFilter.PACKAGE -> d.packageChanges.size
-    DiffFilter.PROP -> d.propChanges.size
+    DiffFilter.PROP -> visiblePropCount
     DiffFilter.FILE -> d.fileChanges.size
 }
 
@@ -402,34 +429,58 @@ private fun DiffList(
     d: SnapshotDiff,
     oldSnapshot: Snapshot?,
     newSnapshot: Snapshot?,
+    showRuntimeProps: Boolean,
+    onShowRuntimePropsChange: (Boolean) -> Unit,
+    propQuery: String,
+    onPropQueryChange: (String) -> Unit,
+    runtimePropCount: Int,
     onSelectFilter: (DiffFilter) -> Unit
 ) {
     var showAllPackages by remember(d.createdAt) { mutableStateOf(false) }
+    val importantPropCount = d.propChanges.size - runtimePropCount
     when (filter) {
         DiffFilter.OVERVIEW -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { HintCard("每行按“旧版本 → 新版本”对照；点击上方分类可筛选明细，完整报告可导出 HTML。") }
             if (d.packageChanges.isNotEmpty()) item { SectionPreview("应用变化", d.packageChanges.size) { onSelectFilter(DiffFilter.PACKAGE) } }
-            if (d.propChanges.isNotEmpty()) item { SectionPreview("属性变化", d.propChanges.size) { onSelectFilter(DiffFilter.PROP) } }
+            if (importantPropCount > 0) item { SectionPreview("属性重点变化", importantPropCount) { onSelectFilter(DiffFilter.PROP) } }
             if (d.partitionChanges.isNotEmpty()) item { SectionPreview("分区变化", d.partitionChanges.size) { onSelectFilter(DiffFilter.PARTITION) } }
             if (d.fileChanges.isNotEmpty()) item { SectionPreview("文件变化", d.fileChanges.size) { onSelectFilter(DiffFilter.FILE) } }
             if (d.deviceChanges.isNotEmpty()) item { SectionPreview("系统字段", d.deviceChanges.size) { onSelectFilter(DiffFilter.SYSTEM) } }
+            if (runtimePropCount > 0) {
+                item {
+                    HintCard(
+                        "另有 $runtimePropCount 条 cache_key 运行时缓存计数，已默认折叠；" +
+                            "进入“属性”分类并打开“包含运行时缓存”可查看，导出的 JSON/HTML 仍保留全量。"
+                    )
+                }
+            }
             if (listOf(
                     d.deviceChanges.size,
                     d.partitionChanges.size,
                     d.packageChanges.size,
-                    d.propChanges.size,
+                    importantPropCount,
                     d.fileChanges.size
                 ).sum() == 0
             ) {
-                item { HintCard("没有发现可展示的差异。") }
+                item {
+                    HintCard(
+                        if (runtimePropCount > 0) {
+                            "没有发现配置、应用、分区或文件的实质变化；当前仅检测到 $runtimePropCount 条运行时缓存计数变化。"
+                        } else {
+                            "没有发现可展示的差异。"
+                        }
+                    )
+                }
             }
         }
         DiffFilter.SYSTEM -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (d.deviceChanges.isEmpty()) item { HintCard("系统版本字段没有差异。") }
             items(d.deviceChanges, key = { "dev-${it.field}" }) { c ->
                 ChangeCard(c.field, "修改", ChangeKind.MODIFIED, oldValue = c.oldValue ?: "—", newValue = c.newValue ?: "—")
             }
         }
         DiffFilter.PARTITION -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (d.partitionChanges.isEmpty()) item { HintCard("分区容量、文件系统或挂载状态没有差异。") }
             items(d.partitionChanges, key = { "part-${it.mountPoint}" }) { c ->
                 val oldLines = buildList {
                     c.oldUsedKb?.let { add("已用 ${formatKb(it)}") }
@@ -465,6 +516,7 @@ private fun DiffList(
                 }
                 if (!showAllPackages || !canShowAll) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (d.packageChanges.isEmpty()) item { HintCard("应用版本、组件、权限和 Native 库没有检测到差异。") }
                         items(d.packageChanges, key = { "pkg-${it.packageName}" }) { PackageChangeCard(it) }
                     }
                 } else if (oldSnapshot != null && newSnapshot != null) {
@@ -490,22 +542,88 @@ private fun DiffList(
                 }
             }
         }
-        DiffFilter.PROP -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(d.propChanges, key = { "prop-${it.source}-${it.key}" }) { c ->
-                val old = if (c.kind == ChangeKind.ADDED) null else c.oldValue ?: "—"
-                val new = if (c.kind == ChangeKind.REMOVED) null else c.newValue ?: "—"
-                ChangeCard(
-                    title = c.key,
-                    subtitle = "[${c.source}]",
-                    tag = kindLabel(c.kind),
-                    kind = c.kind,
-                    oldValue = old,
-                    newValue = new,
-                    mono = true
+        DiffFilter.PROP -> {
+            val query = propQuery.trim()
+            val filteredProps = d.propChanges.asSequence()
+                .filter { showRuntimeProps || !PropertyInsights.isRuntimeCounter(it.key) }
+                .filter { c ->
+                    query.isBlank() ||
+                        c.key.contains(query, ignoreCase = true) ||
+                        c.source.contains(query, ignoreCase = true) ||
+                        (c.oldValue?.contains(query, ignoreCase = true) == true) ||
+                        (c.newValue?.contains(query, ignoreCase = true) == true)
+                }
+                .toList()
+
+            Column(Modifier.fillMaxSize()) {
+                OutlinedTextField(
+                    value = propQuery,
+                    onValueChange = onPropQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("搜索属性名、值或来源") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    singleLine = true
                 )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !showRuntimeProps,
+                        onClick = { onShowRuntimePropsChange(false) },
+                        label = { Text("重点变化 $importantPropCount") }
+                    )
+                    FilterChip(
+                        selected = showRuntimeProps,
+                        onClick = { onShowRuntimePropsChange(true) },
+                        label = { Text("全部含缓存 $runtimePropCount") }
+                    )
+                }
+                if (!showRuntimeProps && query.isBlank() && runtimePropCount > 0) {
+                    Text(
+                        "已隐藏 $runtimePropCount 条 cache_key 服务缓存计数；这些值会随运行状态变化，不代表 ROM 配置。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(filteredProps, key = { "prop-${it.source}-${it.key}" }) { c ->
+                        val old = if (c.kind == ChangeKind.ADDED) null else c.oldValue ?: "—"
+                        val new = if (c.kind == ChangeKind.REMOVED) null else c.newValue ?: "—"
+                        ChangeCard(
+                            title = c.key,
+                            subtitle = buildString {
+                                append("[${c.source}]")
+                                if (PropertyInsights.isRuntimeCounter(c.key)) {
+                                    append(" · 运行时缓存计数")
+                                }
+                            },
+                            tag = kindLabel(c.kind),
+                            kind = c.kind,
+                            oldValue = old,
+                            newValue = new,
+                            mono = true
+                        )
+                    }
+                    if (filteredProps.isEmpty()) {
+                        item {
+                            HintCard(
+                                when {
+                                    query.isNotBlank() -> "没有匹配“$query”的属性；可清空搜索或打开运行时缓存。"
+                                    !showRuntimeProps && runtimePropCount == d.propChanges.size ->
+                                        "当前只有运行时缓存计数变化，已默认折叠；需要核对时可打开“全部含缓存”。"
+                                    else -> "没有可显示的属性变化。"
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
         DiffFilter.FILE -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (d.fileChanges.isEmpty()) item { HintCard("本次没有采集到文件变化；文件扫描需在快照采集时启用对应目录。") }
             items(d.fileChanges, key = { "file-${it.path}" }) { c ->
                 val oldLines = buildList {
                     c.oldSize?.let { add("大小 $it B") }

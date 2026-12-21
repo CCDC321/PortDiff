@@ -24,7 +24,7 @@ The snapshot concept is inspired by [LibChecker](https://github.com/LibChecker/L
   <img src="docs/screenshots/apps.png" alt="App list and sorting" width="280" />
 </p>
 
-Current version: **0.2.1**. The main flow is “save a baseline before updating → tap **Compare now** after updating → review changes or save a second snapshot”. Version labels now use a clear hierarchy: user name and extracted short tag first, with the full raw ROM string retained as secondary text. Diff details use mobile-friendly old/new value panels. The release also includes a single-snapshot browser, localized app names/icons, reversible sorting, component/Native-library inventory, JSON import/export, Download-folder scanning, QR transfer, and real root authorization detection.
+Current version: **0.2.2**. The main flow is “save a baseline before updating → tap **Compare now** after updating → review changes or save a second snapshot”. Version labels use a clear hierarchy: user name and extracted short tag first, with the full raw ROM string retained as secondary text. Diff details use mobile-friendly old/new value panels. Property diffs are searchable and `cache_key.*` runtime counters are collapsed by default while remaining available in JSON/HTML exports. The release also includes a single-snapshot browser, localized app names/icons, reversible sorting, component/Native-library inventory, JSON import/export, Download-folder scanning, QR transfer, and real root authorization detection.
 
 ---
 
@@ -71,6 +71,7 @@ Details:
 - The top app bar also shows the current device's short version for quick identification across ported builds;
 - Two-snapshot comparison uses explicit **old snapshot / new snapshot** selectors and starts automatically; there is no extra manual “start comparison” button;
 - Changes are grouped into **Overview / System / Partitions / Apps / Properties / Files** with counts. Each field uses compact old/new panels, color-coded red/green, with expandable long text;
+- Property changes can be searched by key, value, or source. `cache_key.*` service counters are collapsed by default and can be shown with one toggle; raw JSON/HTML exports retain every field;
 - App diffs show icons, localized names, package names and version changes, with **changed only / all apps** filtering;
 - An app is also marked modified when its components, permissions or native libraries change while its version remains unchanged;
 - Export a standalone **HTML report** and structured **JSON** for sharing, archiving, or scripting.
