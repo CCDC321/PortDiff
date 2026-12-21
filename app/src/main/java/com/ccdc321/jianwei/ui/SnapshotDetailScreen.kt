@@ -54,10 +54,16 @@ fun SnapshotDetailScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(snapshot.label, maxLines = 1)
+                        Text(SnapshotLabels.title(snapshot), maxLines = 1)
                         Text(
-                            formatDateTime(snapshot.createdAt),
-                            style = MaterialTheme.typography.labelSmall
+                            buildString {
+                                SnapshotLabels.shortTag(snapshot)
+                                    ?.takeIf { it != SnapshotLabels.title(snapshot) }
+                                    ?.let { append(it).append(" · ") }
+                                append(formatDateTime(snapshot.createdAt))
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
                         )
                     }
                 },
@@ -106,7 +112,7 @@ fun SnapshotDetailScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除快照？") },
-            text = { Text("将删除「${snapshot.label}」的本地存档，此操作不可恢复。") },
+            text = { Text("将删除「${SnapshotLabels.title(snapshot)}」的本地存档，此操作不可恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -299,7 +305,12 @@ private fun PropsTab(s: Snapshot) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             items(entries.take(LIST_LIMIT), key = { "${it.first}" }) { (k, v) ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp)) {
@@ -363,11 +374,11 @@ private fun AppsTab(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AppSort.entries.forEach { mode ->
-                val selected = sort == mode
+                val isSelected = sort == mode
                 FilterChip(
-                    selected = selected,
+                    selected = isSelected,
                     onClick = {
-                        if (selected) {
+                        if (isSelected) {
                             ascending = !ascending
                         } else {
                             sort = mode
@@ -378,7 +389,7 @@ private fun AppsTab(
                     label = {
                         Text(buildString {
                             append(mode.label)
-                            if (selected) append(if (ascending) " ↑" else " ↓")
+                            if (isSelected) append(if (ascending) " ↑" else " ↓")
                         })
                     }
                 )
@@ -391,7 +402,12 @@ private fun AppsTab(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             items(apps.take(LIST_LIMIT), key = { it.packageName }) { p ->
                 Card(
                     Modifier.fillMaxWidth().clickable { selected = p }
@@ -627,7 +643,12 @@ private fun FilesTab(s: Snapshot) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             items(files.take(LIST_LIMIT), key = { it.path }) { f ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(f.path, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)

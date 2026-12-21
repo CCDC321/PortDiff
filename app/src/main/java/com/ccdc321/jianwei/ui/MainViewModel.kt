@@ -165,7 +165,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         busy = false,
                         progress = "",
-                        message = "快照已保存：${snapshot.label}" +
+                        message = "快照已保存：${SnapshotLabels.title(snapshot)}" +
                             if (snapshot.warnings.isNotEmpty()) "\n注意：${snapshot.warnings.joinToString("；")}" else ""
                     )
                 }
@@ -326,7 +326,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         diff = diff,
                         oldSnapshot = old,
                         newSnapshot = current,
-                        message = "已用当前系统与「${old.label}」对比；当前状态尚未保存为快照。"
+                        message = "已用当前系统与「${SnapshotLabels.title(old)}」对比；当前状态尚未保存为快照。"
                     )
                 }
             } catch (e: Exception) {
@@ -471,7 +471,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val parsed = withContext(Dispatchers.IO) { repository.importUri(uri) }
                 refreshList()
                 _state.update {
-                    it.copy(message = "已导入快照：${parsed.snapshot.label}" +
+                    it.copy(message = "已导入快照：${SnapshotLabels.title(parsed.snapshot)}" +
                         (parsed.warnings.takeIf { w -> w.isNotEmpty() }?.let { w -> "\n${w.joinToString("\n")}" } ?: ""))
                 }
             } catch (e: Exception) {
@@ -485,7 +485,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val parsed = withContext(Dispatchers.IO) { repository.importJson(text) }
                 refreshList()
-                _state.update { it.copy(message = "已导入快照：${parsed.snapshot.label}") }
+                _state.update { it.copy(message = "已导入快照：${SnapshotLabels.title(parsed.snapshot)}") }
             } catch (e: Exception) {
                 _state.update { it.copy(message = "二维码内容不是有效快照：${e.message}") }
             }

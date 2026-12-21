@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.IosShare
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,16 +78,22 @@ fun DiffScreen(
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         if (diff == null) {
-            CompareSetup(
-                state = state,
-                mode = mode,
-                onModeChange = { mode = it },
-                onCompareCurrent = onCompareCurrent,
-                onCompareLatest = onCompareLatest,
-                onSelectOld = onSelectOld,
-                onSelectNew = onSelectNew,
-                onSelectBaseline = onSelectBaseline
-            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                CompareSetup(
+                    state = state,
+                    mode = mode,
+                    onModeChange = { mode = it },
+                    onCompareCurrent = onCompareCurrent,
+                    onCompareLatest = onCompareLatest,
+                    onSelectOld = onSelectOld,
+                    onSelectNew = onSelectNew,
+                    onSelectBaseline = onSelectBaseline
+                )
+            }
             return@Column
         }
 
@@ -96,99 +104,150 @@ fun DiffScreen(
             diff.propChanges.size - runtimePropCount
         }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("对比结果", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(10.dp))
-                CompareHeaderPair(
-                    oldLabel = diff.oldLabel.ifBlank { shortId(diff.oldId) },
-                    oldTime = diff.oldCreatedAt,
-                    newLabel = diff.newLabel.ifBlank { shortId(diff.newId) },
-                    newTime = diff.newCreatedAt
-                )
+        val configuration = LocalConfiguration.current
+        val wideLayout = configuration.screenWidthDp >= 720
+        val headerScrollState = rememberScrollState()
 
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = onRunDiff,
-                        enabled = !state.diffBusy,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (state.newId == LIVE_SNAPSHOT_ID) "重新采集" else "重新对比")
-                    }
-                    if (state.newId != LIVE_SNAPSHOT_ID) {
+        val headerCard: @Composable () -> Unit = {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("对比结果", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(10.dp))
+                    CompareHeaderPair(
+                        oldLabel = SnapshotLabels.compareTitle(diff.oldId, state.oldSnapshot, diff.oldLabel),
+                        oldTime = diff.oldCreatedAt,
+                        newLabel = SnapshotLabels.compareTitle(diff.newId, state.newSnapshot, diff.newLabel),
+                        newTime = diff.newCreatedAt
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = onRunDiff,
+                            enabled = !state.diffBusy,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (state.newId == LIVE_SNAPSHOT_ID) "重新采集" else "重新对比")
+                        }
+                        if (state.newId != LIVE_SNAPSHOT_ID) {
+                            Spacer(Modifier.width(8.dp))
+                            FilledTonalIconButton(onClick = onSwap, enabled = !state.diffBusy) {
+                                Icon(Icons.Filled.SwapHoriz, contentDescription = "交换新旧")
+                            }
+                        }
                         Spacer(Modifier.width(8.dp))
-                        FilledTonalIconButton(onClick = onSwap, enabled = !state.diffBusy) {
-                            Icon(Icons.Filled.SwapHoriz, contentDescription = "交换新旧")
+                        FilledTonalIconButton(onClick = onExport) {
+                            Icon(Icons.Filled.IosShare, contentDescription = "导出报告")
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    FilledTonalIconButton(onClick = onExport) {
-                        Icon(Icons.Filled.IosShare, contentDescription = "导出报告")
+                    TextButton(onClick = onClear, contentPadding = PaddingValues(vertical = 4.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("选择其他快照")
+                    }
+
+                    state.exportFiles.forEach { f ->
+                        AssistChip(
+                            onClick = {
+                                val mime = if (f.extension.equals("html", true)) "text/html" else "application/json"
+                                onShare(f, mime)
+                            },
+                            label = { Text(f.name.take(24) + "…") },
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+
+                    if (state.diffBusy || state.busy) {
+                        Spacer(Modifier.height(10.dp))
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (state.progress.isNotBlank()) {
+                            Text(state.progress, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
-                TextButton(onClick = onClear, contentPadding = PaddingValues(vertical = 4.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("选择其他快照")
-                }
+            }
+        }
 
-                state.exportFiles.forEach { f ->
-                    AssistChip(
-                        onClick = {
-                            val mime = if (f.extension.equals("html", true)) "text/html" else "application/json"
-                            onShare(f, mime)
-                        },
-                        label = { Text(f.name.take(24) + "…") },
-                        modifier = Modifier.padding(top = 4.dp)
+        val filterChips: @Composable () -> Unit = {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                DiffFilter.entries.forEach { f ->
+                    val count = filterCount(
+                        filter = f,
+                        d = diff,
+                        visiblePropCount = visiblePropCount
+                    )
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text(if (count == null) f.label else "${f.label} $count") }
                     )
                 }
+            }
+        }
 
-                if (state.diffBusy || state.busy) {
-                    Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (state.progress.isNotBlank()) {
-                        Text(state.progress, style = MaterialTheme.typography.bodySmall)
+        val resultList: @Composable () -> Unit = {
+            DiffList(
+                filter = filter,
+                d = diff,
+                oldSnapshot = state.oldSnapshot,
+                newSnapshot = state.newSnapshot,
+                showRuntimeProps = showRuntimeProps,
+                onShowRuntimePropsChange = { showRuntimeProps = it },
+                propQuery = propQuery,
+                onPropQueryChange = { propQuery = it },
+                runtimePropCount = runtimePropCount,
+                onSelectFilter = { filter = it }
+            )
+        }
+
+        if (wideLayout) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(370.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(headerScrollState)
+                ) {
+                    headerCard()
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    filterChips()
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        resultList()
                     }
                 }
             }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            DiffFilter.entries.forEach { f ->
-                val count = filterCount(
-                    filter = f,
-                    d = diff,
-                    visiblePropCount = visiblePropCount
-                )
-                FilterChip(
-                    selected = filter == f,
-                    onClick = { filter = f },
-                    label = { Text(if (count == null) f.label else "${f.label} $count") }
-                )
+        } else {
+            headerCard()
+            Spacer(Modifier.height(10.dp))
+            filterChips()
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                resultList()
             }
         }
-
-        Spacer(Modifier.height(4.dp))
-        DiffList(
-            filter = filter,
-            d = diff,
-            oldSnapshot = state.oldSnapshot,
-            newSnapshot = state.newSnapshot,
-            showRuntimeProps = showRuntimeProps,
-            onShowRuntimePropsChange = { showRuntimeProps = it },
-            propQuery = propQuery,
-            onPropQueryChange = { propQuery = it },
-            runtimePropCount = runtimePropCount,
-            onSelectFilter = { filter = it }
-        )
     }
 }
 
@@ -330,13 +389,10 @@ private fun SnapshotPicker(
 }
 
 private fun snapshotOptionText(m: SnapshotMeta): String {
-    val name = m.label.ifBlank { m.romTag ?: "未命名" }
-    val version = m.romTag?.takeIf { it != name }?.let { " · $it" } ?: ""
+    val name = SnapshotLabels.title(m)
+    val version = SnapshotLabels.shortTag(m)?.takeIf { it != name }?.let { " · $it" } ?: ""
     return "$name$version · ${formatDateTime(m.createdAt)}"
 }
-
-private fun shortId(id: String): String =
-    if (id == LIVE_SNAPSHOT_ID) "当前系统" else id.takeLast(8)
 
 @Composable
 private fun CompareHeaderPair(
@@ -439,7 +495,10 @@ private fun DiffList(
     var showAllPackages by remember(d.createdAt) { mutableStateOf(false) }
     val importantPropCount = d.propChanges.size - runtimePropCount
     when (filter) {
-        DiffFilter.OVERVIEW -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DiffFilter.OVERVIEW -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             item { HintCard("每行按“旧版本 → 新版本”对照；点击上方分类可筛选明细，完整报告可导出 HTML。") }
             if (d.packageChanges.isNotEmpty()) item { SectionPreview("应用变化", d.packageChanges.size) { onSelectFilter(DiffFilter.PACKAGE) } }
             if (importantPropCount > 0) item { SectionPreview("属性重点变化", importantPropCount) { onSelectFilter(DiffFilter.PROP) } }
@@ -473,13 +532,19 @@ private fun DiffList(
                 }
             }
         }
-        DiffFilter.SYSTEM -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DiffFilter.SYSTEM -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             if (d.deviceChanges.isEmpty()) item { HintCard("系统版本字段没有差异。") }
             items(d.deviceChanges, key = { "dev-${it.field}" }) { c ->
                 ChangeCard(c.field, "修改", ChangeKind.MODIFIED, oldValue = c.oldValue ?: "—", newValue = c.newValue ?: "—")
             }
         }
-        DiffFilter.PARTITION -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DiffFilter.PARTITION -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             if (d.partitionChanges.isEmpty()) item { HintCard("分区容量、文件系统或挂载状态没有差异。") }
             items(d.partitionChanges, key = { "part-${it.mountPoint}" }) { c ->
                 val oldLines = buildList {
@@ -515,7 +580,12 @@ private fun DiffList(
                     )
                 }
                 if (!showAllPackages || !canShowAll) {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         if (d.packageChanges.isEmpty()) item { HintCard("应用版本、组件、权限和 Native 库没有检测到差异。") }
                         items(d.packageChanges, key = { "pkg-${it.packageName}" }) { PackageChangeCard(it) }
                     }
@@ -529,7 +599,12 @@ private fun DiffList(
                             (p?.label ?: name).lowercase()
                         }
                     )
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         items(allNames, key = { "all-pkg-$it" }) { name ->
                             val change = changed[name]
                             if (change != null) {
@@ -622,7 +697,10 @@ private fun DiffList(
                 }
             }
         }
-        DiffFilter.FILE -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DiffFilter.FILE -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             if (d.fileChanges.isEmpty()) item { HintCard("本次没有采集到文件变化；文件扫描需在快照采集时启用对应目录。") }
             items(d.fileChanges, key = { "file-${it.path}" }) { c ->
                 val oldLines = buildList {

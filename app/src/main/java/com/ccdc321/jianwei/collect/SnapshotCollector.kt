@@ -106,7 +106,7 @@ class SnapshotCollector(private val appContext: Context) {
         onProgress("组装快照…")
         Snapshot(
             id = id,
-            label = label.ifBlank { defaultLabel(now, device) },
+            label = label.ifBlank { defaultLabel(now) },
             note = effectiveOptions.note,
             createdAt = now,
             rootAvailable = rootAvailable,
@@ -123,9 +123,9 @@ class SnapshotCollector(private val appContext: Context) {
         )
     }
 
-    private fun defaultLabel(now: Long, d: DeviceInfo): String {
-        val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+    private fun defaultLabel(now: Long): String {
+        // 机型代号对用户辨认快照没有帮助；UI 还会优先展示 ROM 版本，这里只保留时间兜底。
+        return java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
             .format(java.util.Date(now))
-        return "${d.model.ifBlank { d.device }} Android ${d.androidRelease} · $date"
     }
 }

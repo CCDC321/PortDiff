@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,10 +22,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ccdc321.jianwei.model.DEFAULT_FILE_ROOTS
-import com.ccdc321.jianwei.model.RomLabels
 import com.ccdc321.jianwei.model.SnapshotMeta
 import com.ccdc321.jianwei.model.SnapshotOptions
 
@@ -47,105 +48,68 @@ fun SnapshotsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(onImportUri) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp)) {
-                    Text("刷机 / 更新对比", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    StepText("1", "更新前保存一份快照")
-                    StepText("2", "更新后，在这份快照上点“对比现在”")
-                    StepText("3", "也可以再保存一份，或到“对比”页比较两份存档")
+    val configuration = LocalConfiguration.current
+    // 折叠内屏横屏高度只有约 360dp：左侧固定操作区，右侧快照列表独立滚动，避免主按钮被挤到屏幕外。
+    val wideTwoPane = configuration.screenWidthDp >= 720
 
-                    Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = { showCreate = true },
-                        enabled = !state.busy,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("保存当前快照")
-                    }
+    fun launchJsonPicker() {
+        filePicker.launch(arrayOf("application/json", "text/plain", "*/*"))
+    }
 
-                    Spacer(Modifier.height(10.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AssistChip(
-                            onClick = {
-                                filePicker.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = { Text("导入 JSON") }
-                        )
-                        AssistChip(
-                            onClick = onScanDownloads,
-                            leadingIcon = {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = { Text("扫描下载目录") }
-                        )
-                        AssistChip(
-                            onClick = onQrImport,
-                            leadingIcon = {
-                                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = { Text("扫码导入") }
-                        )
-                    }
-
-                    if (state.busy) {
-                        Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (state.progress.isNotBlank()) {
-                            Text(
-                                state.progress,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Text(
-                "我的快照（${state.metas.size}）",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
+    if (wideTwoPane) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SnapshotHeroCard(
+                state = state,
+                onCreateClick = { showCreate = true },
+                onPickJson = ::launchJsonPicker,
+                onScanDownloads = onScanDownloads,
+                onQrImport = onQrImport,
+                modifier = Modifier
+                    .width(350.dp)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, top = 16.dp, end = 4.dp, bottom = 24.dp)
             )
-        }
-
-        if (state.metas.isEmpty() && !state.busy) {
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Text(
-                        "还没有快照。先点上方按钮，保存当前系统作为更新前基线。",
-                        Modifier.padding(18.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(start = 0.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                snapshotListItems(
+                    state = state,
+                    onExport = onExport,
+                    onOpenDetail = onOpenDetail,
+                    onCompareCurrent = onCompareCurrent,
+                    onDelete = { deleting = it }
+                )
             }
         }
-
-        items(state.metas, key = { it.id }) { meta ->
-            SnapshotCard(
-                meta = meta,
-                busy = state.busy,
-                onExport = { onExport(meta.id) },
-                onOpenDetail = { onOpenDetail(meta.id) },
-                onCompareCurrent = { onCompareCurrent(meta.id) },
-                onDelete = { deleting = meta }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                SnapshotHeroCard(
+                    state = state,
+                    onCreateClick = { showCreate = true },
+                    onPickJson = ::launchJsonPicker,
+                    onScanDownloads = onScanDownloads,
+                    onQrImport = onQrImport
+                )
+            }
+            snapshotListItems(
+                state = state,
+                onExport = onExport,
+                onOpenDetail = onOpenDetail,
+                onCompareCurrent = onCompareCurrent,
+                onDelete = { deleting = it }
             )
         }
     }
@@ -165,7 +129,7 @@ fun SnapshotsScreen(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("删除快照？") },
-            text = { Text("将删除「${meta.label.ifBlank { meta.romTag ?: "该快照" }}」的本地存档，此操作不可恢复。") },
+            text = { Text("将删除「${SnapshotLabels.title(meta)}」的本地存档，此操作不可恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(meta.id)
@@ -174,6 +138,118 @@ fun SnapshotsScreen(
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }
         )
+    }
+}
+
+private fun LazyListScope.snapshotListItems(
+    state: UiState,
+    onExport: (String) -> Unit,
+    onOpenDetail: (String) -> Unit,
+    onCompareCurrent: (String) -> Unit,
+    onDelete: (SnapshotMeta) -> Unit
+) {
+    item {
+        Text(
+            "我的快照（${state.metas.size}）",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+    }
+
+    if (state.metas.isEmpty() && !state.busy) {
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Text(
+                    "还没有快照。先点上方按钮，保存当前系统作为更新前基线。",
+                    Modifier.padding(18.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    items(state.metas, key = { it.id }) { meta ->
+        SnapshotCard(
+            meta = meta,
+            busy = state.busy,
+            onExport = { onExport(meta.id) },
+            onOpenDetail = { onOpenDetail(meta.id) },
+            onCompareCurrent = { onCompareCurrent(meta.id) },
+            onDelete = { onDelete(meta) }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SnapshotHeroCard(
+    state: UiState,
+    onCreateClick: () -> Unit,
+    onPickJson: () -> Unit,
+    onScanDownloads: () -> Unit,
+    onQrImport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp)) {
+            Text("刷机 / 更新对比", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            StepText("1", "更新前保存一份快照")
+            StepText("2", "更新后，在这份快照上点“对比现在”")
+            StepText("3", "也可以再保存一份，或到“对比”页比较两份存档")
+
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = onCreateClick,
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("保存当前快照")
+            }
+
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AssistChip(
+                    onClick = onPickJson,
+                    leadingIcon = {
+                        Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("导入 JSON") }
+                )
+                AssistChip(
+                    onClick = onScanDownloads,
+                    leadingIcon = {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("扫描下载目录") }
+                )
+                AssistChip(
+                    onClick = onQrImport,
+                    leadingIcon = {
+                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("扫码导入") }
+                )
+            }
+
+            if (state.busy) {
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.progress.isNotBlank()) {
+                    Text(
+                        state.progress,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -212,16 +288,12 @@ private fun SnapshotCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp)) {
-            val hasUserLabel = meta.label.isNotBlank()
+            val userLabel = SnapshotLabels.userLabel(meta.label)
+            val hasUserLabel = userLabel != null
             val fullVersion = meta.custIncremental?.takeIf { it.isNotBlank() }
                 ?: meta.displayVersion?.takeIf { it.isNotBlank() }
-            val shortTag = meta.romTag?.takeIf { it.isNotBlank() }
-                ?: RomLabels.extract(fullVersion)
-            val title = if (hasUserLabel) {
-                meta.label
-            } else {
-                shortTag ?: fullVersion ?: "未命名快照"
-            }
+            val shortTag = SnapshotLabels.shortTag(meta)
+            val title = SnapshotLabels.title(meta)
 
             Text(
                 title,

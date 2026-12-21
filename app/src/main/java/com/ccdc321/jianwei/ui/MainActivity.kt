@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +95,8 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
     val topVersion = state.device?.let {
         RomLabels.shortTag(it) ?: RomLabels.fullVersion(it)
     }
+    val configuration = LocalConfiguration.current
+    val wideNavigation = configuration.screenWidthDp >= 720
 
     fun openTab(target: Tab, autoEnsureDiff: Boolean = true) {
         if (target == tab) return
@@ -153,7 +156,7 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
             }
         },
         bottomBar = {
-            if (state.detail == null) {
+            if (state.detail == null && !wideNavigation) {
                 NavigationBar {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
@@ -168,11 +171,28 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
         },
         snackbarHost = { SnackbarHost(snackbarHost) }
     ) { padding ->
-        Box(
+        Row(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            if (state.detail == null && wideNavigation) {
+                NavigationRail {
+                    Tab.entries.forEach { t ->
+                        NavigationRailItem(
+                            selected = tab == t,
+                            onClick = { openTab(t) },
+                            icon = { Icon(t.icon, contentDescription = t.title) },
+                            label = { Text(t.title) }
+                        )
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
             val detail = state.detail
             if (detail != null) {
                 SnapshotDetailScreen(
@@ -222,6 +242,7 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
                     onRefresh = vm::refreshDevice,
                     onRecheckRoot = { vm.probeRoot(showMessage = true) }
                 )
+            }
             }
         }
     }
