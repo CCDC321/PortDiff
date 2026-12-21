@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ccdc321.jianwei.model.DeviceInfo
+import com.ccdc321.jianwei.model.RomLabels
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -90,6 +91,9 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
     val tabBackStack = remember { mutableStateListOf<Tab>() }
     var exportTarget by remember { mutableStateOf<String?>(null) }
     val snackbarHost = remember { SnackbarHostState() }
+    val topVersion = state.device?.let {
+        RomLabels.shortTag(it) ?: RomLabels.fullVersion(it)
+    }
 
     fun openTab(target: Tab, autoEnsureDiff: Boolean = true) {
         if (target == tab) return
@@ -133,7 +137,19 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
     Scaffold(
         topBar = {
             if (state.detail == null) {
-                TopAppBar(title = { Text(stringResource(com.ccdc321.jianwei.R.string.app_name)) })
+                TopAppBar(title = {
+                    Column {
+                        Text(stringResource(com.ccdc321.jianwei.R.string.app_name))
+                        if (!topVersion.isNullOrBlank()) {
+                            Text(
+                                topVersion,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                })
             }
         },
         bottomBar = {

@@ -18,10 +18,4 @@
                 android:endColor="#FFF45D1D" />
         </aapt:attr>
     </path>
-    <path
-        android:fillColor="#22FFFFFF"
-        android:pathData="M88,18 m-20,0 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0" />
-    <path
-        android:fillColor="#14FFFFFF"
-        android:pathData="M18,92 m-24,0 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0" />
 </vector>

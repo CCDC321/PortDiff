@@ -20,10 +20,11 @@ The snapshot concept is inspired by [LibChecker](https://github.com/LibChecker/L
 
 <p>
   <img src="docs/screenshots/home.png" alt="DiffLens snapshot home" width="280" />
+  <img src="docs/screenshots/diff.png" alt="Old and new value comparison" width="280" />
   <img src="docs/screenshots/apps.png" alt="App list and sorting" width="280" />
 </p>
 
-Current version: **0.2.0**. The main flow is now “save a baseline before updating → tap **Compare now** after updating → review changes or save a second snapshot”. It also includes a single-snapshot browser, localized app names/icons, reversible sorting, component/Native-library inventory, JSON import/export, Download-folder scanning, QR transfer, and real root authorization detection.
+Current version: **0.2.1**. The main flow is “save a baseline before updating → tap **Compare now** after updating → review changes or save a second snapshot”. Version labels now use a clear hierarchy: user name and extracted short tag first, with the full raw ROM string retained as secondary text. Diff details use mobile-friendly old/new value panels. The release also includes a single-snapshot browser, localized app names/icons, reversible sorting, component/Native-library inventory, JSON import/export, Download-folder scanning, QR transfer, and real root authorization detection.
 
 ---
 
@@ -66,10 +67,10 @@ The home screen follows one explicit flow:
 
 Details:
 
-- Snapshots can have notes such as `before-update` or `CoCoV63`; unnamed snapshots fall back to a short system version label;
-- Cards show the raw custom version string from `ro.miui.cust_incremental` (for example `4.0.100.1_By_CoCoV63.XEQCNXM`) instead of only an extracted short tag, so custom naming schemes are not lost;
+- Snapshots can have notes such as `before-update`; the title shows the user name, a compact badge shows an extracted tag such as `CoCoV63`, and the full raw `ro.miui.cust_incremental` string (for example `4.0.100.1_By_CoCoV63.XEQCNXM`) remains as secondary text. If no short tag can be extracted, the full string becomes the primary label;
+- The top app bar also shows the current device's short version for quick identification across ported builds;
 - Two-snapshot comparison uses explicit **old snapshot / new snapshot** selectors and starts automatically; there is no extra manual “start comparison” button;
-- Changes are grouped into **System / Partitions / Apps / Properties / Files**, with old/new values clearly labeled and color-coded;
+- Changes are grouped into **Overview / System / Partitions / Apps / Properties / Files** with counts. Each field uses compact old/new panels, color-coded red/green, with expandable long text;
 - App diffs show icons, localized names, package names and version changes, with **changed only / all apps** filtering;
 - An app is also marked modified when its components, permissions or native libraries change while its version remains unchanged;
 - Export a standalone **HTML report** and structured **JSON** for sharing, archiving, or scripting.

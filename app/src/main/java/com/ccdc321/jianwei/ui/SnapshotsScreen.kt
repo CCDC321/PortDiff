@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ccdc321.jianwei.model.DEFAULT_FILE_ROOTS
+import com.ccdc321.jianwei.model.RomLabels
 import com.ccdc321.jianwei.model.SnapshotMeta
 import com.ccdc321.jianwei.model.SnapshotOptions
 
@@ -212,7 +213,15 @@ private fun SnapshotCard(
     ) {
         Column(Modifier.padding(16.dp)) {
             val hasUserLabel = meta.label.isNotBlank()
-            val title = if (hasUserLabel) meta.label else (meta.romTag ?: "未命名快照")
+            val fullVersion = meta.custIncremental?.takeIf { it.isNotBlank() }
+                ?: meta.displayVersion?.takeIf { it.isNotBlank() }
+            val shortTag = meta.romTag?.takeIf { it.isNotBlank() }
+                ?: RomLabels.extract(fullVersion)
+            val title = if (hasUserLabel) {
+                meta.label
+            } else {
+                shortTag ?: fullVersion ?: "未命名快照"
+            }
 
             Text(
                 title,
@@ -228,26 +237,33 @@ private fun SnapshotCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            val fullVersion = meta.custIncremental?.takeIf { it.isNotBlank() }
-                ?: meta.displayVersion?.takeIf { it.isNotBlank() }
-                ?: meta.romTag?.takeIf { it.isNotBlank() }
-            if (!fullVersion.isNullOrBlank() && fullVersion != title) {
-                Spacer(Modifier.height(7.dp))
+            if (hasUserLabel && !shortTag.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(9.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        fullVersion,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 3,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                        shortTag,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }
+            }
+
+            if (!fullVersion.isNullOrBlank() && fullVersion != title && fullVersion != shortTag) {
+                Spacer(Modifier.height(if (hasUserLabel && shortTag != null) 5.dp else 8.dp))
+                Text(
+                    fullVersion,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2
+                )
             }
 
             Spacer(Modifier.height(6.dp))

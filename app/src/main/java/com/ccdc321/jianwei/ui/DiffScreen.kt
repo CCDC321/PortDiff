@@ -1,11 +1,13 @@
 package com.ccdc321.jianwei.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.IosShare
@@ -47,7 +49,7 @@ private val OldColor = Color(0xFFC62828)
 private val NewColor = Color(0xFF15803D)
 private val ModifiedColor = Color(0xFFB8790B)
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun DiffScreen(
     state: UiState,
@@ -63,7 +65,7 @@ fun DiffScreen(
     onClear: () -> Unit
 ) {
     val diff = state.diff
-    var filter by remember(diff?.createdAt) { mutableStateOf(DiffFilter.OVERVIEW) }
+    var filter by remember(diff?.createdAt) { mutableStateOf(initialFilter(diff)) }
     var mode by remember {
         mutableStateOf(if (state.newId == LIVE_SNAPSHOT_ID) CompareMode.CURRENT else CompareMode.SAVED)
     }
@@ -86,32 +88,52 @@ fun DiffScreen(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text("对比结果", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(6.dp))
-                CompareTargetLine("旧版本", diff.oldLabel.ifBlank { shortId(diff.oldId) }, diff.oldCreatedAt, OldColor)
-                CompareTargetLine("新版本", diff.newLabel.ifBlank { shortId(diff.newId) }, diff.newCreatedAt, NewColor)
-
                 Spacer(Modifier.height(10.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalButton(onClick = onRunDiff, enabled = !state.diffBusy) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (diff.newId == LIVE_SNAPSHOT_ID) "重新采集当前系统" else "重新对比")
+                CompareHeaderPair(
+                    oldLabel = diff.oldLabel.ifBlank { shortId(diff.oldId) },
+                    oldTime = diff.oldCreatedAt,
+                    newLabel = diff.newLabel.ifBlank { shortId(diff.newId) },
+                    newTime = diff.newCreatedAt
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = onRunDiff,
+                        enabled = !state.diffBusy,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.newId == LIVE_SNAPSHOT_ID) "重新采集" else "重新对比")
                     }
                     if (state.newId != LIVE_SNAPSHOT_ID) {
-                        OutlinedButton(onClick = onSwap, enabled = !state.diffBusy) {
-                            Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("交换新旧")
+                        Spacer(Modifier.width(8.dp))
+                        FilledTonalIconButton(onClick = onSwap, enabled = !state.diffBusy) {
+                            Icon(Icons.Filled.SwapHoriz, contentDescription = "交换新旧")
                         }
                     }
-                    TextButton(onClick = onClear) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("返回选择")
+                    Spacer(Modifier.width(8.dp))
+                    FilledTonalIconButton(onClick = onExport) {
+                        Icon(Icons.Filled.IosShare, contentDescription = "导出报告")
                     }
+                }
+                TextButton(onClick = onClear, contentPadding = PaddingValues(vertical = 4.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("选择其他快照")
+                }
+
+                state.exportFiles.forEach { f ->
+                    AssistChip(
+                        onClick = {
+                            val mime = if (f.extension.equals("html", true)) "text/html" else "application/json"
+                            onShare(f, mime)
+                        },
+                        label = { Text(f.name.take(24) + "…") },
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
 
                 if (state.diffBusy || state.busy) {
@@ -124,41 +146,29 @@ fun DiffScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        SummaryRow(diff)
-
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
             Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             DiffFilter.entries.forEach { f ->
-                FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(onClick = onExport) {
-                Icon(Icons.Filled.IosShare, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("导出报告")
-            }
-            state.exportFiles.forEach { f ->
-                Spacer(Modifier.width(8.dp))
-                AssistChip(
-                    onClick = {
-                        val mime = if (f.extension.equals("html", true)) "text/html" else "application/json"
-                        onShare(f, mime)
-                    },
-                    label = { Text(f.name.take(18) + "…") }
+                val count = filterCount(f, diff)
+                FilterChip(
+                    selected = filter == f,
+                    onClick = { filter = f },
+                    label = { Text(if (count == null) f.label else "${f.label} $count") }
                 )
             }
         }
 
-        DiffList(filter, diff, state.oldSnapshot, state.newSnapshot)
+        Spacer(Modifier.height(4.dp))
+        DiffList(
+            filter = filter,
+            d = diff,
+            oldSnapshot = state.oldSnapshot,
+            newSnapshot = state.newSnapshot,
+            onSelectFilter = { filter = it }
+        )
     }
 }
 
@@ -309,44 +319,81 @@ private fun shortId(id: String): String =
     if (id == LIVE_SNAPSHOT_ID) "当前系统" else id.takeLast(8)
 
 @Composable
-private fun CompareTargetLine(role: String, label: String, time: Long, color: Color) {
-    Text(
-        buildString {
-            append(role)
-            append("：")
-            append(label)
-            if (time > 0L) append(" · ").append(formatDateTime(time))
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = color,
-        fontWeight = FontWeight.SemiBold
-    )
+private fun CompareHeaderPair(
+    oldLabel: String,
+    oldTime: Long,
+    newLabel: String,
+    newTime: Long
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CompareHeaderSide(
+            role = "旧版本",
+            label = oldLabel,
+            time = oldTime,
+            color = OldColor,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            "→",
+            modifier = Modifier.padding(horizontal = 8.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold
+        )
+        CompareHeaderSide(
+            role = "新版本",
+            label = newLabel,
+            time = newTime,
+            color = NewColor,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
 
 @Composable
-private fun SummaryRow(d: SnapshotDiff) {
-    val s = d.summary
-    val items = listOf(
-        s.deviceFields to "系统",
-        (s.propsAdded + s.propsRemoved + s.propsModified) to "属性",
-        (s.partitionsAdded + s.partitionsRemoved + s.partitionsSizeChanged) to "分区",
-        (s.packagesAdded + s.packagesRemoved + s.packagesUpdated) to "应用",
-        (s.filesAdded + s.filesRemoved + s.filesContentModified) to "文件",
-        s.filesTimestampOnly to "仅时间戳"
-    )
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+private fun CompareHeaderSide(
+    role: String,
+    label: String,
+    time: Long,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .background(color.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        items.forEach { (n, label) ->
-            Card {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(n.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(label, style = MaterialTheme.typography.labelSmall)
-                }
-            }
+        Text(role, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        if (time > 0L) {
+            Text(
+                formatDateTime(time),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
     }
+}
+
+private fun initialFilter(d: SnapshotDiff?): DiffFilter {
+    if (d == null) return DiffFilter.OVERVIEW
+    return when {
+        d.packageChanges.isNotEmpty() -> DiffFilter.PACKAGE
+        d.propChanges.isNotEmpty() -> DiffFilter.PROP
+        d.partitionChanges.isNotEmpty() -> DiffFilter.PARTITION
+        d.fileChanges.isNotEmpty() -> DiffFilter.FILE
+        d.deviceChanges.isNotEmpty() -> DiffFilter.SYSTEM
+        else -> DiffFilter.OVERVIEW
+    }
+}
+
+private fun filterCount(filter: DiffFilter, d: SnapshotDiff): Int? = when (filter) {
+    DiffFilter.OVERVIEW -> null
+    DiffFilter.SYSTEM -> d.deviceChanges.size
+    DiffFilter.PARTITION -> d.partitionChanges.size
+    DiffFilter.PACKAGE -> d.packageChanges.size
+    DiffFilter.PROP -> d.propChanges.size
+    DiffFilter.FILE -> d.fileChanges.size
 }
 
 @Composable
@@ -354,17 +401,28 @@ private fun DiffList(
     filter: DiffFilter,
     d: SnapshotDiff,
     oldSnapshot: Snapshot?,
-    newSnapshot: Snapshot?
+    newSnapshot: Snapshot?,
+    onSelectFilter: (DiffFilter) -> Unit
 ) {
     var showAllPackages by remember(d.createdAt) { mutableStateOf(false) }
     when (filter) {
         DiffFilter.OVERVIEW -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { HintCard("切换分类查看明细；旧值标红，新值标绿。完整报告可导出 HTML。") }
-            if (d.deviceChanges.isNotEmpty()) item { SectionPreview("系统字段", d.deviceChanges.size) }
-            if (d.partitionChanges.isNotEmpty()) item { SectionPreview("分区变化", d.partitionChanges.size) }
-            if (d.packageChanges.isNotEmpty()) item { SectionPreview("应用变化", d.packageChanges.size) }
-            if (d.propChanges.isNotEmpty()) item { SectionPreview("属性变化", d.propChanges.size) }
-            if (d.fileChanges.isNotEmpty()) item { SectionPreview("文件变化", d.fileChanges.size) }
+            item { HintCard("每行按“旧版本 → 新版本”对照；点击上方分类可筛选明细，完整报告可导出 HTML。") }
+            if (d.packageChanges.isNotEmpty()) item { SectionPreview("应用变化", d.packageChanges.size) { onSelectFilter(DiffFilter.PACKAGE) } }
+            if (d.propChanges.isNotEmpty()) item { SectionPreview("属性变化", d.propChanges.size) { onSelectFilter(DiffFilter.PROP) } }
+            if (d.partitionChanges.isNotEmpty()) item { SectionPreview("分区变化", d.partitionChanges.size) { onSelectFilter(DiffFilter.PARTITION) } }
+            if (d.fileChanges.isNotEmpty()) item { SectionPreview("文件变化", d.fileChanges.size) { onSelectFilter(DiffFilter.FILE) } }
+            if (d.deviceChanges.isNotEmpty()) item { SectionPreview("系统字段", d.deviceChanges.size) { onSelectFilter(DiffFilter.SYSTEM) } }
+            if (listOf(
+                    d.deviceChanges.size,
+                    d.partitionChanges.size,
+                    d.packageChanges.size,
+                    d.propChanges.size,
+                    d.fileChanges.size
+                ).sum() == 0
+            ) {
+                item { HintCard("没有发现可展示的差异。") }
+            }
         }
         DiffFilter.SYSTEM -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(d.deviceChanges, key = { "dev-${it.field}" }) { c ->
@@ -500,14 +558,15 @@ private fun PackageChangeCard(c: PackageChange) {
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     when (c.kind) {
-                        ChangeKind.ADDED -> NewValueText("新增 ${c.newVersionName ?: c.newVersionCode ?: ""}")
-                        ChangeKind.REMOVED -> OldValueText("移除 ${c.oldVersionName ?: c.oldVersionCode ?: ""}")
-                        ChangeKind.MODIFIED -> {
-                            OldValueText(c.oldVersionName ?: c.oldVersionCode?.toString() ?: "—")
-                            NewValueText(c.newVersionName ?: c.newVersionCode?.toString() ?: "—")
-                        }
+                        ChangeKind.ADDED -> DiffSingleValue("新增版本", c.newVersionName ?: c.newVersionCode?.toString() ?: "—", NewColor)
+                        ChangeKind.REMOVED -> DiffSingleValue("移除版本", c.oldVersionName ?: c.oldVersionCode?.toString() ?: "—", OldColor)
+                        ChangeKind.MODIFIED -> DiffPair(
+                            oldValue = c.oldVersionName ?: c.oldVersionCode?.toString() ?: "—",
+                            newValue = c.newVersionName ?: c.newVersionCode?.toString() ?: "—",
+                            compact = true
+                        )
                     }
                     if (componentCount > 0) {
                         Text(
@@ -648,6 +707,93 @@ private fun NewValueText(text: String) {
     Text("新  $text", color = NewColor, style = MaterialTheme.typography.bodySmall)
 }
 
+@Composable
+private fun DiffPair(
+    oldValue: String,
+    newValue: String,
+    modifier: Modifier = Modifier,
+    mono: Boolean = false,
+    compact: Boolean = false
+) {
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        DiffValueBox(
+            label = "旧",
+            value = oldValue,
+            color = OldColor,
+            mono = mono,
+            compact = compact,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            "→",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelMedium
+        )
+        DiffValueBox(
+            label = "新",
+            value = newValue,
+            color = NewColor,
+            mono = mono,
+            compact = compact,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun DiffSingleValue(label: String, value: String, color: Color) {
+    DiffValueBox(
+        label = label,
+        value = value,
+        color = color,
+        mono = false,
+        compact = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun DiffValueBox(
+    label: String,
+    value: String,
+    color: Color,
+    mono: Boolean,
+    compact: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember(value) { mutableStateOf(false) }
+    Column(
+        modifier
+            .background(color.copy(alpha = 0.07f), RoundedCornerShape(9.dp))
+            .padding(horizontal = 9.dp, vertical = 7.dp)
+    ) {
+        Text(
+            label,
+            color = color,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            value,
+            color = color,
+            style = if (compact) {
+                MaterialTheme.typography.labelMedium
+            } else {
+                MaterialTheme.typography.bodySmall
+            }.let {
+                if (mono) it.copy(fontFamily = FontFamily.Monospace) else it
+            },
+            maxLines = if (expanded) Int.MAX_VALUE else if (compact) 2 else 4,
+            modifier = Modifier.clickable { expanded = !expanded }
+        )
+    }
+}
+
 private fun kindLabel(k: ChangeKind) = when (k) {
     ChangeKind.ADDED -> "新增"
     ChangeKind.REMOVED -> "删除"
@@ -668,12 +814,15 @@ private fun HintCard(text: String) {
 }
 
 @Composable
-private fun SectionPreview(title: String, count: Int) {
-    Card(Modifier.fillMaxWidth()) {
+private fun SectionPreview(title: String, count: Int, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            Text("$count 条", color = MaterialTheme.colorScheme.primary)
+            Text("$count 条 · 查看", color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -708,8 +857,12 @@ private fun ChangeCard(
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            old.forEach { OldValueText(it) }
-            new.forEach { NewValueText(it) }
+            Spacer(Modifier.height(8.dp))
+            DiffPair(
+                oldValue = old.joinToString("\n").ifBlank { if (kind == ChangeKind.ADDED) "无" else "—" },
+                newValue = new.joinToString("\n").ifBlank { if (kind == ChangeKind.REMOVED) "无" else "—" },
+                mono = mono
+            )
             if (!footer.isNullOrBlank()) {
                 Text(footer, style = MaterialTheme.typography.labelSmall, color = ModifiedColor)
             }
