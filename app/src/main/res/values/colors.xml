@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pd_launcher_background">#2E4BD8</color>
+    <color name="pd_window_background">#F6F7FB</color>
+</resources>
