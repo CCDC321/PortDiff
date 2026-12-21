@@ -128,6 +128,16 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. Pushes to `main` trigger Gi
 
 ---
 
+## Device notes (tested on HyperOS/MIUI)
+
+- **Empty kernel version**: On Android 16+ and some ROMs, SELinux denies ordinary apps reading `/proc/version`. DiffLens falls back to the `uname()` syscall for the kernel release (including suffixes such as `-CoCo-`); root mode additionally reads the full `/proc/version` toolchain string.
+- **Where custom ROM tags live**: Ports often store their tag in `ro.miui.cust_incremental` (in the `product` partition build.prop) or `ro.modversion`, while `Build.DISPLAY`, `Build.VERSION.INCREMENTAL` and the fingerprint keep the base ROM values. In a cross-version port, per-partition incrementals intentionally differ (system/system_ext vs vendor bases). DiffLens highlights the custom ROM version separately and lets you search every property.
+- **Only the app itself is listed**: HyperOS/MIUI’s “get installed apps” control (`MIUIOP 10022`) may filter results even when `QUERY_ALL_PACKAGES` is granted. Root mode best-effort runs `appops set <pkg> 10022 allow` and falls back to root `pm list packages --show-versioncode`. You can also allow it in system settings or via:
+  ```bash
+  adb shell appops set com.ccdc321.jianwei 10022 allow
+  ```
+- **adb input taps are blocked**: HyperOS requires the separate “USB debugging (Security settings)” toggle for `input tap`; this is unrelated to the app.
+
 ## Limitations
 
 - Root file collection relies on the device’s `toybox find/stat`; the SELinux column is best-effort. Differences are recorded in each snapshot’s `warnings`.

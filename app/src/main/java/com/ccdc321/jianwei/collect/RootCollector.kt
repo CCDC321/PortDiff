@@ -1,6 +1,7 @@
 package com.ccdc321.jianwei.collect
 
 import com.ccdc321.jianwei.model.FileEntry
+import com.ccdc321.jianwei.model.PackageInfo as PdPackageInfo
 import com.ccdc321.jianwei.model.PartitionInfo
 import com.ccdc321.jianwei.model.SnapshotOptions
 import com.ccdc321.jianwei.root.Shell
@@ -11,6 +12,9 @@ data class RootDump(
     val partitionProps: Map<String, Map<String, String>> = emptyMap(),
     val partitions: List<PartitionInfo> = emptyList(),
     val files: List<FileEntry> = emptyList(),
+    val kernelVersionLine: String? = null,
+    /** root shell 兜底枚举的应用（通常只有包名与 versionCode）。 */
+    val rootPackages: List<PdPackageInfo> = emptyList(),
     val warnings: List<String> = emptyList()
 )
 
@@ -33,6 +37,9 @@ object RootCollector {
     private const val M_BYNAME = "@@PD_BYNAME@@"
     private const val M_BPROP = "@@PD_BPROP@@"
     private const val M_FILES = "@@PD_FILES@@"
+    private const val M_KERNEL = "@@PD_KERNEL@@"
+    private const val M_PKGS = "@@PD_PKGS@@"
+    private const val M_PKGSYS = "@@PD_PKGSYS@@"
     private const val M_END = "@@PD_END@@"
 
     private val KNOWN_PARTS = setOf(
@@ -40,13 +47,17 @@ object RootCollector {
         "system_dlkm", "vendor_dlkm", "mi_ext", "data"
     )
 
-    fun collect(options: SnapshotOptions, asRoot: Boolean): RootDump {
+    fun collect(
+        options: SnapshotOptions,
+        asRoot: Boolean,
+        selfPackage: String? = null
+    ): RootDump {
         val roots = if (options.scanFiles) {
             options.fileRoots.filter { it.isNotBlank() }.distinct()
         } else {
             emptyList()
         }
-        val script = buildScript(options, roots)
+        val script = buildScript(options, roots, asRoot, selfPackage)
         val result = Shell.exec(script, asRoot = asRoot, timeoutSec = 900L)
 
         val warnings = mutableListOf<String>()
@@ -58,8 +69,16 @@ object RootCollector {
         return parse(result.stdout, roots, warnings)
     }
 
-    private fun buildScript(options: SnapshotOptions, fileRoots: List<String>): String {
+    private fun buildScript(
+        options: SnapshotOptions,
+        fileRoots: List<String>,
+        asRoot: Boolean,
+        selfPackage: String?
+    ): String {
         val sb = StringBuilder()
+        // 内核完整串：应用域直读 /proc/version 会被 SELinux 拒，root 下可直接 cat。
+        sb.appendLine("echo '$M_KERNEL'")
+        sb.appendLine("cat /proc/version 2>/dev/null")
         if (options.includeProps) {
             sb.appendLine("echo '$M_PROPS'")
             sb.appendLine("getprop 2>/dev/null")
@@ -107,13 +126,26 @@ object RootCollector {
             sb.appendLine("  fi")
             sb.appendLine("done")
         }
+        if (asRoot && options.includePackages) {
+            // HyperOS/MIUI 的“获取应用列表”隐私管控对应 MIUIOP 10022，
+            // 即使授予 QUERY_ALL_PACKAGES 也可能只返回自身。root 下 best-effort
+            // 放行本应用该 appop（不同版本 op id 可能不同，失败直接忽略），
+            // 同时用 root 的 pm 做不依赖 PackageManager 的兜底枚举。
+            if (!selfPackage.isNullOrBlank()) {
+                sb.appendLine("appops set '$selfPackage' 10022 allow 2>/dev/null")
+            }
+            sb.appendLine("echo '$M_PKGS'")
+            sb.appendLine("pm list packages --show-versioncode 2>/dev/null")
+            sb.appendLine("echo '$M_PKGSYS'")
+            sb.appendLine("pm list packages -s 2>/dev/null")
+        }
         sb.appendLine("echo '$M_END'")
         return sb.toString()
     }
 
     // ---------------- 解析 ----------------
 
-    private enum class Section { NONE, PROPS, MOUNTS, DF, BYNAME, BPROP, FILES }
+    private enum class Section { NONE, PROPS, MOUNTS, DF, BYNAME, BPROP, FILES, KERNEL, PKGS, PKGSYS }
 
     private fun parse(
         output: String,
@@ -129,6 +161,9 @@ object RootCollector {
         val byName = HashMap<String, String>()
         val partitionProps = LinkedHashMap<String, MutableMap<String, String>>()
         val files = mutableListOf<FileEntry>()
+        var kernelLine: String? = null
+        val pkgVersionCode = LinkedHashMap<String, Long>()
+        val sysPackages = HashSet<String>()
 
         fun flushPropMap() {
             currentPath = null
@@ -153,6 +188,9 @@ object RootCollector {
                     currentPath = line.removePrefix(M_FILES).trim()
                     return@forEach
                 }
+                line.startsWith(M_KERNEL) -> { section = Section.KERNEL; return@forEach }
+                line.startsWith(M_PKGSYS) -> { section = Section.PKGSYS; return@forEach }
+                line.startsWith(M_PKGS) -> { section = Section.PKGS; return@forEach }
                 line.startsWith(M_END) -> { section = Section.NONE; return@forEach }
             }
 
@@ -171,6 +209,13 @@ object RootCollector {
                     }
                 }
                 Section.FILES -> parseFileLine(line, currentPath)?.let { files += it }
+                Section.KERNEL -> {
+                    if (kernelLine == null && line.contains("Linux version")) kernelLine = line.trim()
+                }
+                Section.PKGS -> parsePkgCodeLine(line)?.let { (name, code) ->
+                    pkgVersionCode[name] = code ?: 0L
+                }
+                Section.PKGSYS -> parsePackageNameLine(line)?.let { sysPackages += it }
                 Section.NONE -> Unit
             }
         }
@@ -180,13 +225,35 @@ object RootCollector {
         }
 
         val partitions = buildPartitions(mounts, df, byName)
+        val rootPackages = pkgVersionCode.keys.map { name ->
+            PdPackageInfo(
+                packageName = name,
+                versionName = null,
+                versionCode = pkgVersionCode[name] ?: 0L,
+                isSystem = name in sysPackages
+            )
+        }.sortedBy { it.packageName }
         return RootDump(
             props = props,
             partitionProps = partitionProps,
             partitions = partitions,
             files = files,
+            kernelVersionLine = kernelLine,
+            rootPackages = rootPackages,
             warnings = warnings
         )
+    }
+
+    private fun parsePackageNameLine(line: String): String? {
+        val t = line.trim()
+        if (!t.startsWith("package:")) return null
+        return t.removePrefix("package:").trim().substringBefore(' ').takeIf { it.isNotBlank() }
+    }
+
+    private fun parsePkgCodeLine(line: String): Pair<String, Long?>? {
+        val name = parsePackageNameLine(line) ?: return null
+        val code = Regex("versionCode:(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull()
+        return name to code
     }
 
     private data class MountRow(

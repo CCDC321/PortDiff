@@ -41,13 +41,27 @@ data class DeviceInfo(
     val manufacturer: String = "",
     val model: String = "",
     val device: String = "",
+    /** ro.product.marketname，如 Xiaomi MIX Fold 3。 */
+    val marketName: String? = null,
     val androidRelease: String = "",
     val sdkInt: Int = 0,
     val securityPatch: String? = null,
     val fingerprint: String? = null,
     val buildId: String? = null,
+    /** ro.build.display.id，设置里的展示版本号。 */
+    val displayId: String? = null,
     val incremental: String? = null,
+    /** HyperOS/MIUI 定制增量号，如 4.0.100.1_By_CoCoV61G.XEQCNXM。 */
+    val custIncremental: String? = null,
+    /** ro.mi.os.version.name，如 OS4.0。 */
+    val hyperOsVersion: String? = null,
+    /** ro.miui.ui.version.name，如 V816。 */
+    val miuiVersionName: String? = null,
+    /** ro.modversion，部分 ROM 的第三方版本标记。 */
+    val modVersion: String? = null,
     val kernelVersion: String? = null,
+    /** /proc/version 完整工具链信息（可能需要 root 才能读取）。 */
+    val kernelFull: String? = null,
     val radioVersion: String? = null,
     val bootloader: String? = null,
     val hardware: String? = null,
@@ -120,6 +134,10 @@ data class Snapshot(
     val partitions: List<PartitionInfo> = emptyList(),
     val packages: List<PackageInfo> = emptyList(),
     val files: List<FileEntry> = emptyList(),
+    /** 应用列表是否被 ROM 隐私管控拦截（典型：HyperOS MIUIOP 10022）。 */
+    val packageAccessLimited: Boolean = false,
+    /** 应用列表是否来自 root shell 兜底枚举（通常只有包名/versionCode）。 */
+    val packagesFromRootShell: Boolean = false,
     val warnings: List<String> = emptyList()
 )
 

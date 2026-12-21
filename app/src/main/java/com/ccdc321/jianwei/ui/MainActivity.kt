@@ -92,17 +92,21 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(stringResource(com.ccdc321.jianwei.R.string.app_name)) })
+            if (state.detail == null) {
+                TopAppBar(title = { Text(stringResource(com.ccdc321.jianwei.R.string.app_name)) })
+            }
         },
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        icon = { Icon(t.icon, contentDescription = t.title) },
-                        label = { Text(t.title) }
-                    )
+            if (state.detail == null) {
+                NavigationBar {
+                    Tab.entries.forEach { t ->
+                        NavigationBarItem(
+                            selected = tab == t,
+                            onClick = { tab = t },
+                            icon = { Icon(t.icon, contentDescription = t.title) },
+                            label = { Text(t.title) }
+                        )
+                    }
                 }
             }
         },
@@ -113,7 +117,15 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (tab) {
+            val detail = state.detail
+            if (detail != null) {
+                SnapshotDetailScreen(
+                    snapshot = detail,
+                    onBack = vm::closeDetail,
+                    onExport = vm::exportSnapshot,
+                    onDelete = vm::deleteSnapshot
+                )
+            } else when (tab) {
                 Tab.Snapshots -> SnapshotsScreen(
                     state = state,
                     onCreate = vm::createSnapshot,
@@ -121,6 +133,7 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
                     onSelectOld = vm::selectOld,
                     onSelectNew = vm::selectNew,
                     onExport = vm::exportSnapshot,
+                    onOpenDetail = vm::openDetail,
                     onCompareLatest = vm::compareLatest,
                     onGoCompare = { tab = Tab.Diff }
                 )
@@ -145,13 +158,15 @@ fun JianweiApp(vm: MainViewModel = viewModel()) {
 }
 
 @Composable
-private fun InfoRow(label: String, value: String?) {
+internal fun InfoRow(label: String, value: String?, highlight: Boolean = false) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text(
             value?.takeIf { it.isNotBlank() } ?: "—",
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
+            fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium,
+            color = if (highlight) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface
         )
     }
     HorizontalDivider()
@@ -199,6 +214,46 @@ fun SystemScreen(
             }
         }
 
+        val customVersion = device?.custIncremental ?: device?.modVersion
+        if (!customVersion.isNullOrBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                )
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("ROM 定制版本", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        customVersion,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (!device?.hyperOsVersion.isNullOrBlank() || !device?.miuiVersionName.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            listOfNotNull(
+                                device?.hyperOsVersion?.takeIf { it.isNotBlank() },
+                                device?.miuiVersionName?.takeIf { it.isNotBlank() }
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "来自 ro.miui.cust_incremental / ro.modversion，是移植包写入的定制标识；" +
+                            "标准增量版本与 Fingerprint 仍可能保留底包官方值。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
@@ -206,14 +261,17 @@ fun SystemScreen(
                 Spacer(Modifier.height(8.dp))
                 InfoRow("品牌 / 厂商", "${device?.brand ?: ""} ${device?.manufacturer ?: ""}".trim())
                 InfoRow("型号", device?.model)
+                InfoRow("市场名称", device?.marketName)
                 InfoRow("设备代号", device?.device)
                 InfoRow("Android 版本", device?.androidRelease)
                 InfoRow("SDK / API Level", device?.sdkInt?.takeIf { it > 0 }?.toString())
                 InfoRow("安全补丁级别", device?.securityPatch)
                 InfoRow("构建号 ID", device?.buildId)
+                InfoRow("展示版本号", device?.displayId)
                 InfoRow("增量版本", device?.incremental)
                 InfoRow("Fingerprint", device?.fingerprint)
-                InfoRow("内核版本", device?.kernelVersion)
+                InfoRow("内核版本", device?.kernelVersion, highlight = true)
+                InfoRow("内核完整信息", device?.kernelFull)
                 InfoRow("基带版本", device?.radioVersion)
                 InfoRow("Bootloader", device?.bootloader)
                 InfoRow("硬件平台", device?.hardware)

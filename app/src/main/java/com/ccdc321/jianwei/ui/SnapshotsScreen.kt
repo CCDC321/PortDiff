@@ -29,6 +29,7 @@ fun SnapshotsScreen(
     onSelectOld: (String) -> Unit,
     onSelectNew: (String) -> Unit,
     onExport: (String) -> Unit,
+    onOpenDetail: (String) -> Unit,
     onCompareLatest: () -> Unit,
     onGoCompare: () -> Unit
 ) {
@@ -108,6 +109,7 @@ fun SnapshotsScreen(
                 onSelectOld = { onSelectOld(meta.id) },
                 onSelectNew = { onSelectNew(meta.id) },
                 onExport = { onExport(meta.id) },
+                onOpenDetail = { onOpenDetail(meta.id) },
                 onDelete = { deleting = meta }
             )
         }
@@ -140,6 +142,7 @@ fun SnapshotsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SnapshotCard(
     meta: SnapshotMeta,
@@ -148,10 +151,12 @@ private fun SnapshotCard(
     onSelectOld: () -> Unit,
     onSelectNew: () -> Unit,
     onExport: () -> Unit,
+    onOpenDetail: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
-        Modifier.fillMaxWidth(),
+        onClick = onOpenDetail,
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = if (isOld || isNew)
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -183,6 +188,9 @@ private fun SnapshotCard(
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onOpenDetail, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("详情")
+                }
                 TextButton(onClick = onSelectOld, contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Text(if (isOld) "✓ 旧版 A" else "设为旧 A")
                 }

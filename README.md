@@ -128,6 +128,16 @@ Android/data/com.ccdc321.jianwei/files/exports/*.html | *.json
 
 ---
 
+## 机型适配说明（HyperOS / MIUI 实测）
+
+- **内核版本为空**：Android 16+ 与部分 ROM 的 SELinux 策略会拒绝普通应用读取 `/proc/version`。鉴微改用 `uname()` 系统调用获取内核 release（含 `-CoCo-` 等后缀）；开启 Root 模式后再读取完整 `/proc/version` 工具链信息。
+- **定制版本号在哪**：移植/第三方 ROM 常把定制标识写入 `ro.miui.cust_incremental`（位于 `product` 分区 build.prop）或 `ro.modversion`，而 `Build.DISPLAY`、`Build.VERSION.INCREMENTAL`、Fingerprint 仍保留底包官方值。跨版本移植时各分区 incremental 不一致（system/system_ext、vendor 分属不同底包）属正常现象，不代表漏改。鉴微会在系统页与快照详情中单独高亮“ROM 定制版本”，并可在属性页搜索任意 key/value。
+- **应用列表只剩自己**：HyperOS/MIUI 的“获取应用列表”隐私管控（`MIUIOP 10022`）可能在已授予 `QUERY_ALL_PACKAGES` 时仍只返回本应用。开启 Root 模式后会 best-effort 执行 `appops set <包名> 10022 allow`，并用 root `pm list packages --show-versioncode` 兜底枚举；也可在系统设置中手动允许，或通过 adb：
+  ```bash
+  adb shell appops set com.ccdc321.jianwei 10022 allow
+  ```
+- **adb 无法模拟点击**：HyperOS 需另行开启“USB 调试（安全设置）”才允许 `input tap`，与本应用无关。
+
 ## 已知限制
 
 - Root 文件采集依赖设备自带 `toybox find/stat`，SELinux 列为尽力获取；不同 ROM / 版本输出可能不同，异常会写入快照 `warnings`。

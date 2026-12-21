@@ -26,11 +26,12 @@ class SnapshotCollector(private val appContext: Context) {
         val warnings = mutableListOf<String>()
 
         onProgress("采集系统版本 / 内核 / 基带…")
-        val device = SystemInfoCollector.collect(now)
+        var device = SystemInfoCollector.collect(now)
 
         var rootAvailable = false
         var dump: RootDump? = null
-        val needShell = options.includeProps || options.includePartitions || options.scanFiles
+        val needShell = options.includeProps || options.includePartitions ||
+            options.scanFiles || (options.includePackages && useRoot)
         if (needShell) {
             rootAvailable = if (useRoot) {
                 onProgress("进阶模式：检查 Root 授权…")
@@ -44,17 +45,51 @@ class SnapshotCollector(private val appContext: Context) {
                 false
             }
 
-            dump = runCatching { RootCollector.collect(options, asRoot = rootAvailable) }
+            dump = runCatching {
+                RootCollector.collect(
+                    options,
+                    asRoot = rootAvailable,
+                    selfPackage = appContext.packageName
+                )
+            }
                 .onFailure { warnings += "系统级采集异常: ${it.message}" }
                 .getOrNull()
             dump?.warnings?.let { warnings += it }
+            dump?.kernelVersionLine?.let {
+                device = SystemInfoCollector.withKernelFull(device, it)
+            }
         }
 
+        var packagesFromRootShell = false
+        var packageAccessLimited = false
         val packages = if (options.includePackages) {
             onProgress("枚举已安装应用…")
-            runCatching { PackageCollector.collect(appContext) }
+            val pmPackages = runCatching { PackageCollector.collect(appContext) }
                 .onFailure { warnings += "应用列表采集失败: ${it.message}" }
                 .getOrDefault(emptyList())
+            val rootPackages = dump?.rootPackages.orEmpty()
+            val onlySelf = pmPackages.isNotEmpty() &&
+                pmPackages.all { it.packageName == appContext.packageName }
+
+            when {
+                // HyperOS 等 ROM 隐私管控下 PackageManager 可能只返回自身；
+                // root shell 的 pm 枚举更全，用它兜底。
+                rootAvailable && rootPackages.size > pmPackages.size -> {
+                    packagesFromRootShell = true
+                    warnings += "应用列表通过 Root shell 枚举（含 versionCode；versionName/安装时间受系统限制暂缺）。"
+                    rootPackages
+                }
+                onlySelf || pmPackages.size <= 1 -> {
+                    packageAccessLimited = true
+                    if (rootAvailable) {
+                        warnings += "应用列表疑似被系统“获取应用列表”管控拦截，Root 枚举也未成功；可在系统设置中手动允许本应用读取应用列表。"
+                    } else {
+                        warnings += "应用列表被系统隐私管控拦截（如 HyperOS“获取应用列表”），仅能看到本应用；在系统页开启 Root 模式后可自动绕过，或到系统设置手动允许。"
+                    }
+                    pmPackages
+                }
+                else -> pmPackages
+            }
         } else {
             emptyList()
         }
@@ -73,6 +108,8 @@ class SnapshotCollector(private val appContext: Context) {
             partitions = if (options.includePartitions) dump?.partitions.orEmpty() else emptyList(),
             packages = packages,
             files = if (options.scanFiles) dump?.files.orEmpty() else emptyList(),
+            packageAccessLimited = packageAccessLimited,
+            packagesFromRootShell = packagesFromRootShell,
             warnings = warnings.distinct()
         )
     }

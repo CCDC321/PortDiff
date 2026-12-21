@@ -9,6 +9,7 @@ import com.ccdc321.jianwei.data.SettingsStore
 import com.ccdc321.jianwei.data.SnapshotRepository
 import com.ccdc321.jianwei.diff.DiffEngine
 import com.ccdc321.jianwei.model.DeviceInfo
+import com.ccdc321.jianwei.model.Snapshot
 import com.ccdc321.jianwei.model.SnapshotDiff
 import com.ccdc321.jianwei.model.SnapshotMeta
 import com.ccdc321.jianwei.model.SnapshotOptions
@@ -36,6 +37,9 @@ data class UiState(
     val newId: String? = null,
     val diff: SnapshotDiff? = null,
     val diffBusy: Boolean = false,
+    /** 单快照详情页当前展示的快照。 */
+    val detail: Snapshot? = null,
+    val detailBusy: Boolean = false,
     val message: String? = null,
     val exportFiles: List<File> = emptyList()
 )
@@ -139,11 +143,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     metas = it.metas.filterNot { m -> m.id == id },
                     oldId = it.oldId?.takeUnless { x -> x == id },
                     newId = it.newId?.takeUnless { x -> x == id },
-                    diff = it.diff?.takeUnless { d -> d.oldId == id || d.newId == id }
+                    diff = it.diff?.takeUnless { d -> d.oldId == id || d.newId == id },
+                    detail = it.detail?.takeUnless { s -> s.id == id }
                 )
             }
         }
     }
+
+    fun openDetail(id: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(detailBusy = true) }
+            val snapshot = withContext(Dispatchers.IO) { repository.load(id) }
+            _state.update {
+                it.copy(
+                    detailBusy = false,
+                    detail = snapshot,
+                    message = if (snapshot == null) "快照文件缺失或已损坏。" else null
+                )
+            }
+        }
+    }
+
+    fun closeDetail() = _state.update { it.copy(detail = null) }
 
     fun selectOld(id: String) = _state.update { it.copy(oldId = id) }
     fun selectNew(id: String) = _state.update { it.copy(newId = id) }
