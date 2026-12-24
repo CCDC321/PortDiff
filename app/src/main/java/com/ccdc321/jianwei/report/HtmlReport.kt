@@ -112,10 +112,11 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace}
     private fun packageTable(d: SnapshotDiff): String {
         if (d.packageChanges.isEmpty()) return "<p class='note'>无变化</p>"
         return table(
-            listOf("", "包名", "旧版本", "新版本"),
+            listOf("", "应用", "包名", "旧版本", "新版本"),
             d.packageChanges.take(MAX_ROWS).map { p ->
                 listOf(
                     kindTag(p.kind),
+                    esc(p.displayLabel ?: "—"),
                     "<code>${esc(p.packageName)}</code>",
                     esc(p.oldVersionName ?: p.oldVersionCode?.toString() ?: "—"),
                     esc(p.newVersionName ?: p.newVersionCode?.toString() ?: "—")

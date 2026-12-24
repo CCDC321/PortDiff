@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import com.ccdc321.jianwei.model.PackageInfo
 import com.ccdc321.jianwei.model.RomLabels
 import com.ccdc321.jianwei.model.Snapshot
 import com.ccdc321.jianwei.model.SnapshotDiff
@@ -27,6 +28,8 @@ class SnapshotRepository(context: Context) {
     private val appContext: Context = context.applicationContext
     private val rootDir: File = File(appContext.filesDir, "snapshots").apply { mkdirs() }
     private val indexFile: File = File(rootDir, "index.json")
+    /** 跨快照保留的应用名缓存；卸载应用或旧快照缺 label 时仍可显示应用名。 */
+    private val labelFile: File = File(rootDir, "app_labels.json")
     private val exportDir: File =
         File(context.getExternalFilesDir(null) ?: context.filesDir, "exports").apply { mkdirs() }
 
@@ -60,8 +63,65 @@ class SnapshotRepository(context: Context) {
     fun save(snapshot: Snapshot) {
         val dir = File(rootDir, snapshot.id).apply { mkdirs() }
         File(dir, "snapshot.json").writeText(json.encodeToString(snapshot))
+        rememberLabelsLocked(snapshot.packages)
         val metas = listMeta().filterNot { it.id == snapshot.id } + toMeta(snapshot)
         writeIndex(metas)
+    }
+
+    /** 把快照中已采集到的应用名合并进持久缓存（不覆盖已有名称）。 */
+    @Synchronized
+    fun rememberLabels(packages: List<PackageInfo>) {
+        if (!labelFile.exists()) backfillLabelCacheLocked()
+        rememberLabelsLocked(packages)
+    }
+
+    /** 读取应用名缓存；文件不存在时从已有快照回填一次（兼容 0.2.3 之前缺少 label 的快照）。 */
+    @Synchronized
+    fun labelCache(): Map<String, String> {
+        if (!labelFile.exists()) backfillLabelCacheLocked()
+        return loadLabelMapLocked()
+    }
+
+    private fun loadLabelMapLocked(): MutableMap<String, String> {
+        val map = runCatching {
+            if (labelFile.exists()) {
+                json.decodeFromString<Map<String, String>>(labelFile.readText()).toMutableMap()
+            } else mutableMapOf()
+        }.getOrElse { mutableMapOf() }
+        return map
+    }
+
+    private fun rememberLabelsLocked(packages: List<PackageInfo>) {
+        val additions = packages.mapNotNull { p ->
+            val label = p.label?.trim()?.takeIf { it.isNotBlank() && it != p.packageName }
+            if (label == null) null else p.packageName to label
+        }.toMap()
+        if (additions.isEmpty()) return
+        val map = loadLabelMapLocked()
+        var changed = false
+        additions.forEach { (pkg, label) ->
+            if (map[pkg] != label) {
+                map[pkg] = label
+                changed = true
+            }
+        }
+        if (changed) runCatching { labelFile.writeText(json.encodeToString(map)) }
+    }
+
+    private fun backfillLabelCacheLocked() {
+        val map = LinkedHashMap<String, String>()
+        rootDir.listFiles { f -> f.isDirectory }?.forEach { dir ->
+            runCatching {
+                val f = File(dir, "snapshot.json")
+                if (!f.exists()) return@runCatching
+                val s = json.decodeFromString<Snapshot>(f.readText())
+                s.packages.forEach { p ->
+                    val label = p.label?.trim()?.takeIf { it.isNotBlank() && it != p.packageName }
+                    if (label != null && !map.containsKey(p.packageName)) map[p.packageName] = label
+                }
+            }
+        }
+        runCatching { labelFile.writeText(json.encodeToString(map)) }
     }
 
     fun load(id: String): Snapshot? = runCatching {

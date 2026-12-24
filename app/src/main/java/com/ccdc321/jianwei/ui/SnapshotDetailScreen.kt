@@ -146,7 +146,7 @@ private fun OverviewTab(s: Snapshot) {
                     )
                     InfoRow("Root 采集", if (s.rootAvailable) "已使用 su" else "未使用 Root")
                     if (s.packagesFromRootShell) {
-                        InfoRow("应用来源", "Root shell 枚举（versionCode）")
+                        InfoRow("应用来源", "PackageManager 名称优先，Root shell 补全缺失包")
                     }
                 }
             }
@@ -425,12 +425,14 @@ private fun AppsTab(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
-                            Text(
-                                p.packageName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
+                            if (!p.label.isNullOrBlank() && p.label != p.packageName) {
+                                Text(
+                                    p.packageName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                             Text(
                                 listOfNotNull(
                                     p.versionName,
@@ -478,11 +480,13 @@ private fun AppDetailDialog(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(pkg.label ?: pkg.packageName, fontWeight = FontWeight.Bold)
-                        Text(
-                            pkg.packageName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (!pkg.label.isNullOrBlank() && pkg.label != pkg.packageName) {
+                            Text(
+                                pkg.packageName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))

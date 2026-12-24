@@ -4,6 +4,7 @@ import android.content.Context
 import com.ccdc321.jianwei.model.DeviceInfo
 import com.ccdc321.jianwei.model.Snapshot
 import com.ccdc321.jianwei.model.SnapshotOptions
+import com.ccdc321.jianwei.model.PackageInfo as PdPackageInfo
 import com.ccdc321.jianwei.model.USER_FILE_ROOTS
 import com.ccdc321.jianwei.root.Shell
 import kotlinx.coroutines.Dispatchers
@@ -79,14 +80,37 @@ class SnapshotCollector(private val appContext: Context) {
             val rootPackages = dump?.rootPackages.orEmpty()
             val onlySelf = pmPackages.isNotEmpty() &&
                 pmPackages.all { it.packageName == appContext.packageName }
+            val pmByName = pmPackages.associateBy { it.packageName }
+            val rootByName = rootPackages.associateBy { it.packageName }
+            val rootExtra = rootPackages.count { it.packageName !in pmByName }
+            // 注意：不能用 rootPackages 整体覆盖 pmPackages。root 的 pm list 只有包名和
+            // versionCode，没有应用名/versionName/图标；一旦存在少量 PM 看不到的包就整体替换，
+            // 会把所有可见应用的名称也清空。这里按包名合并：PM 信息优先，root 只补缺失包。
+            val mergedPackages = LinkedHashMap<String, PdPackageInfo>(pmPackages.size + rootPackages.size)
+            rootPackages.forEach { mergedPackages[it.packageName] = it }
+            pmPackages.forEach { pm ->
+                val root = rootByName[pm.packageName]
+                mergedPackages[pm.packageName] = if (root == null) pm else pm.copy(
+                    versionName = pm.versionName ?: root.versionName,
+                    versionCode = if (pm.versionCode != 0L) pm.versionCode else root.versionCode,
+                    isSystem = pm.isSystem || root.isSystem
+                )
+            }
+            val mergedList = mergedPackages.values.sortedWith(
+                compareBy { (it.label ?: it.packageName).lowercase() }
+            )
 
             when {
-                // HyperOS 等 ROM 隐私管控下 PackageManager 可能只返回自身；
-                // root shell 的 pm 枚举更全，用它兜底。
-                rootAvailable && rootPackages.size > pmPackages.size -> {
-                    packagesFromRootShell = true
-                    warnings += "应用列表通过 Root shell 枚举（含 versionCode；versionName/安装时间受系统限制暂缺）。"
-                    rootPackages
+                // HyperOS 等 ROM 隐私管控下 PackageManager 可能只返回自身或少部分应用；
+                // root shell 的 pm 枚举更全，只用于补齐缺失包，保留 PM 已有的应用名。
+                rootAvailable && rootPackages.isNotEmpty() &&
+                    (rootPackages.size > pmPackages.size || onlySelf || pmPackages.size <= 1) -> {
+                    packagesFromRootShell = rootExtra > 0 || pmPackages.size <= 1
+                    if (pmPackages.size <= 1) packageAccessLimited = true
+                    if (rootExtra > 0) {
+                        warnings += "应用列表已合并 Root shell 兜底：PackageManager 可见 ${pmPackages.size} 个，Root 补全 $rootExtra 个包名/版本信息；应用名优先保留 PackageManager 结果。"
+                    }
+                    mergedList
                 }
                 onlySelf || pmPackages.size <= 1 -> {
                     packageAccessLimited = true

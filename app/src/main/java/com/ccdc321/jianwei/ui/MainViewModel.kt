@@ -198,7 +198,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openDetail(id: String) {
         viewModelScope.launch {
             _state.update { it.copy(detailBusy = true) }
-            val snapshot = withContext(Dispatchers.IO) { repository.load(id) }
+            val snapshot = withContext(Dispatchers.IO) {
+                val loaded = repository.load(id) ?: return@withContext null
+                val labels = mergedLabels(listOf(loaded))
+                resolveSnapshotLabels(loaded, labels)
+            }
             _state.update {
                 it.copy(
                     detailBusy = false,
@@ -207,6 +211,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+    }
+
+    /** 合并持久应用名缓存与给定快照中的名称，供旧快照/已卸载应用回填显示名。 */
+    private fun mergedLabels(snapshots: List<Snapshot>): Map<String, String> {
+        val labels = repository.labelCache().toMutableMap()
+        snapshots.forEach { s ->
+            s.packages.forEach { p ->
+                val label = p.label?.trim()?.takeIf { it.isNotBlank() && it != p.packageName }
+                if (label != null && !labels.containsKey(p.packageName)) {
+                    labels[p.packageName] = label
+                }
+            }
+        }
+        repository.rememberLabels(snapshots.flatMap { it.packages })
+        return labels
+    }
+
+    private fun resolveSnapshotLabels(s: Snapshot, labels: Map<String, String>): Snapshot {
+        if (s.packages.none { it.label == null && labels.containsKey(it.packageName) }) return s
+        return s.copy(
+            packages = s.packages.map { p ->
+                if (p.label == null) labels[p.packageName]?.let { p.copy(label = it) } ?: p else p
+            }
+        )
     }
 
     fun closeDetail() = _state.update { it.copy(detail = null) }
@@ -317,15 +345,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     options = old.options,
                     useRoot = _state.value.rootMode
                 ) { p -> _state.update { it.copy(progress = p) } }
-                val diff = withContext(Dispatchers.Default) { DiffEngine.diff(old, current) }
+                val resolved = withContext(Dispatchers.IO) {
+                    val labels = mergedLabels(listOf(old, current))
+                    resolveSnapshotLabels(old, labels) to resolveSnapshotLabels(current, labels)
+                }
+                val oldSnapshot = resolved.first
+                val newSnapshot = resolved.second
+                val diff = withContext(Dispatchers.Default) { DiffEngine.diff(oldSnapshot, newSnapshot) }
                 _state.update {
                     it.copy(
                         busy = false,
                         diffBusy = false,
                         progress = "",
                         diff = diff,
-                        oldSnapshot = old,
-                        newSnapshot = current,
+                        oldSnapshot = oldSnapshot,
+                        newSnapshot = newSnapshot,
                         message = "已用当前系统与「${SnapshotLabels.title(old)}」对比；当前状态尚未保存为快照。"
                     )
                 }
@@ -358,10 +392,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(diffBusy = true, message = null, exportFiles = emptyList()) }
             try {
-                val loaded = withContext(Dispatchers.Default) {
+                val loaded = withContext(Dispatchers.IO) {
                     val old = repository.load(oldId) ?: error("旧快照文件缺失")
                     val new = repository.load(newId) ?: error("新快照文件缺失")
-                    DiffEngine.diff(old, new) to (old to new)
+                    val labels = mergedLabels(listOf(old, new))
+                    val oldResolved = resolveSnapshotLabels(old, labels)
+                    val newResolved = resolveSnapshotLabels(new, labels)
+                    DiffEngine.diff(oldResolved, newResolved) to (oldResolved to newResolved)
                 }
                 _state.update {
                     it.copy(

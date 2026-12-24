@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -191,7 +192,7 @@ fun DiffScreen(
             }
         }
 
-        val resultList: @Composable () -> Unit = {
+        val resultList: @Composable (header: (@Composable () -> Unit)?) -> Unit = { header ->
             DiffList(
                 filter = filter,
                 d = diff,
@@ -202,7 +203,8 @@ fun DiffScreen(
                 propQuery = propQuery,
                 onPropQueryChange = { propQuery = it },
                 runtimePropCount = runtimePropCount,
-                onSelectFilter = { filter = it }
+                onSelectFilter = { filter = it },
+                header = header
             )
         }
 
@@ -231,21 +233,21 @@ fun DiffScreen(
                             .weight(1f)
                             .fillMaxWidth()
                     ) {
-                        resultList()
+                        resultList(null)
                     }
                 }
             }
         } else {
-            headerCard()
-            Spacer(Modifier.height(10.dp))
+            // 窄屏/内屏单列：顶部“对比结果”卡片作为列表第一项随列表上滑收起，
+            // 分类 chips 固定在顶部；否则卡片常驻会把应用列表挤到不足 1/3 屏。
             filterChips()
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                resultList()
+                resultList(headerCard)
             }
         }
     }
@@ -479,6 +481,15 @@ private fun filterCount(
     DiffFilter.FILE -> d.fileChanges.size
 }
 
+private fun LazyListScope.diffHeader(header: (@Composable () -> Unit)?) {
+    if (header != null) {
+        item(key = "diff-header") {
+            header()
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
 @Composable
 private fun DiffList(
     filter: DiffFilter,
@@ -490,15 +501,18 @@ private fun DiffList(
     propQuery: String,
     onPropQueryChange: (String) -> Unit,
     runtimePropCount: Int,
-    onSelectFilter: (DiffFilter) -> Unit
+    onSelectFilter: (DiffFilter) -> Unit,
+    header: (@Composable () -> Unit)? = null
 ) {
     var showAllPackages by remember(d.createdAt) { mutableStateOf(false) }
+    var packageQuery by remember(d.createdAt) { mutableStateOf("") }
     val importantPropCount = d.propChanges.size - runtimePropCount
     when (filter) {
         DiffFilter.OVERVIEW -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            diffHeader(header)
             item { HintCard("每行按“旧版本 → 新版本”对照；点击上方分类可筛选明细，完整报告可导出 HTML。") }
             if (d.packageChanges.isNotEmpty()) item { SectionPreview("应用变化", d.packageChanges.size) { onSelectFilter(DiffFilter.PACKAGE) } }
             if (importantPropCount > 0) item { SectionPreview("属性重点变化", importantPropCount) { onSelectFilter(DiffFilter.PROP) } }
@@ -536,6 +550,7 @@ private fun DiffList(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            diffHeader(header)
             if (d.deviceChanges.isEmpty()) item { HintCard("系统版本字段没有差异。") }
             items(d.deviceChanges, key = { "dev-${it.field}" }) { c ->
                 ChangeCard(c.field, "修改", ChangeKind.MODIFIED, oldValue = c.oldValue ?: "—", newValue = c.newValue ?: "—")
@@ -545,6 +560,7 @@ private fun DiffList(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            diffHeader(header)
             if (d.partitionChanges.isEmpty()) item { HintCard("分区容量、文件系统或挂载状态没有差异。") }
             items(d.partitionChanges, key = { "part-${it.mountPoint}" }) { c ->
                 val oldLines = buildList {
@@ -562,7 +578,44 @@ private fun DiffList(
         }
         DiffFilter.PACKAGE -> {
             val canShowAll = oldSnapshot != null && newSnapshot != null
+            val query = packageQuery.trim()
+            val filteredChanges = d.packageChanges.filter { c ->
+                query.isBlank() ||
+                    c.packageName.contains(query, ignoreCase = true) ||
+                    c.displayLabel?.contains(query, ignoreCase = true) == true ||
+                    c.oldVersionName?.contains(query, ignoreCase = true) == true ||
+                    c.newVersionName?.contains(query, ignoreCase = true) == true
+            }
+            val oldMap = oldSnapshot?.packages?.associateBy { it.packageName }.orEmpty()
+            val newMap = newSnapshot?.packages?.associateBy { it.packageName }.orEmpty()
+            val changedMap = d.packageChanges.associateBy { it.packageName }
+            val allNames = (oldMap.keys + newMap.keys).sortedWith(
+                compareBy { name ->
+                    val p = newMap[name] ?: oldMap[name]
+                    (p?.label ?: name).lowercase()
+                }
+            ).filter { name ->
+                if (query.isBlank()) true else {
+                    val p = newMap[name] ?: oldMap[name]
+                    name.contains(query, ignoreCase = true) ||
+                        p?.label?.contains(query, ignoreCase = true) == true ||
+                        p?.versionName?.contains(query, ignoreCase = true) == true
+                }
+            }
             Column(Modifier.fillMaxSize()) {
+                OutlinedTextField(
+                    value = packageQuery,
+                    onValueChange = { packageQuery = it },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    placeholder = { Text("搜索应用名 / 包名 / 版本") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (packageQuery.isNotBlank()) {
+                            TextButton(onClick = { packageQuery = "" }) { Text("清空") }
+                        }
+                    },
+                    singleLine = true
+                )
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -570,7 +623,12 @@ private fun DiffList(
                     FilterChip(
                         selected = !showAllPackages,
                         onClick = { showAllPackages = false },
-                        label = { Text("仅变化 ${d.packageChanges.size}") }
+                        label = {
+                            Text(
+                                if (query.isBlank()) "仅变化 ${d.packageChanges.size}"
+                                else "仅变化 ${filteredChanges.size}/${d.packageChanges.size}"
+                            )
+                        }
                     )
                     FilterChip(
                         selected = showAllPackages,
@@ -586,27 +644,38 @@ private fun DiffList(
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (d.packageChanges.isEmpty()) item { HintCard("应用版本、组件、权限和 Native 库没有检测到差异。") }
-                        items(d.packageChanges, key = { "pkg-${it.packageName}" }) { PackageChangeCard(it) }
+                        diffHeader(header)
+                        if (filteredChanges.isEmpty()) {
+                            item {
+                                HintCard(
+                                    when {
+                                        query.isNotBlank() && d.packageChanges.isNotEmpty() ->
+                                            "没有匹配“$query”的变化应用。"
+                                        else -> "应用版本、组件、权限和 Native 库没有检测到差异。"
+                                    }
+                                )
+                            }
+                        }
+                        items(filteredChanges, key = { "pkg-${it.packageName}" }) { PackageChangeCard(it) }
                     }
                 } else if (oldSnapshot != null && newSnapshot != null) {
-                    val changed = d.packageChanges.associateBy { it.packageName }
-                    val oldMap = oldSnapshot.packages.associateBy { it.packageName }
-                    val newMap = newSnapshot.packages.associateBy { it.packageName }
-                    val allNames = (oldMap.keys + newMap.keys).sortedWith(
-                        compareBy { name ->
-                            val p = newMap[name] ?: oldMap[name]
-                            (p?.label ?: name).lowercase()
-                        }
-                    )
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        diffHeader(header)
+                        if (allNames.isEmpty()) {
+                            item {
+                                HintCard(
+                                    if (query.isNotBlank()) "没有匹配“$query”的应用。"
+                                    else "没有可显示的应用。"
+                                )
+                            }
+                        }
                         items(allNames, key = { "all-pkg-$it" }) { name ->
-                            val change = changed[name]
+                            val change = changedMap[name]
                             if (change != null) {
                                 PackageChangeCard(change)
                             } else {
@@ -664,6 +733,7 @@ private fun DiffList(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    diffHeader(header)
                     items(filteredProps, key = { "prop-${it.source}-${it.key}" }) { c ->
                         val old = if (c.kind == ChangeKind.ADDED) null else c.oldValue ?: "—"
                         val new = if (c.kind == ChangeKind.REMOVED) null else c.newValue ?: "—"
@@ -701,6 +771,7 @@ private fun DiffList(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            diffHeader(header)
             if (d.fileChanges.isEmpty()) item { HintCard("本次没有采集到文件变化；文件扫描需在快照采集时启用对应目录。") }
             items(d.fileChanges, key = { "file-${it.path}" }) { c ->
                 val oldLines = buildList {
@@ -749,11 +820,13 @@ private fun PackageChangeCard(c: PackageChange) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(c.displayLabel ?: c.packageName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        c.packageName,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (!c.displayLabel.isNullOrBlank() && c.displayLabel != c.packageName) {
+                        Text(
+                            c.packageName,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
                     when (c.kind) {
                         ChangeKind.ADDED -> DiffSingleValue("新增版本", c.newVersionName ?: c.newVersionCode?.toString() ?: "—", NewColor)
@@ -881,12 +954,14 @@ private fun UnchangedPackageCard(p: PackageInfo) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(p.label ?: p.packageName, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    p.packageName,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                if (!p.label.isNullOrBlank() && p.label != p.packageName) {
+                    Text(
+                        p.packageName,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
             Text("未变", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
